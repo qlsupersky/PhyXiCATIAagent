@@ -4,7 +4,7 @@ const token = new URLSearchParams(location.hash.slice(1)).get('token') || sessio
 if (token) sessionStorage.setItem('phyxiToken', token);
 history.replaceState(null, '', location.pathname);
 let files = [], busy = false, requestBusy = false, taskMode = false, catalog = {}, operation = null;
-let lastView = '', lastPlans = '';
+let lastView = '', lastPlans = '', direct = false;
 function notice(text, error=false) { $('notice').textContent = text; $('notice').classList.toggle('error', error); }
 async function api(route, body) {
   const response = await fetch('/api/' + route, {method: body === undefined ? 'GET':'POST',
@@ -28,6 +28,16 @@ function setBusy(value) {
   for(const id of ['send','new','connect','sessions','models','agents','variants','attach','file','clear','refresh','prompt'])$(id).disabled = value || requestBusy;
 }
 function render(state) {
+  direct = state.mode === 'direct';
+  if(direct) {
+    document.querySelector('.version').textContent = 'GLM 直连 · CATIA Code Mode';
+    $('connect').textContent = '连接 CATIA';
+    $('attach').textContent = '＋ 图片 / 文本';
+    $('file').accept = '.png,.jpg,.jpeg,.txt,.md,.json,.csv';
+    for(const id of ['full','full-hint','stop']) $(id).hidden = true;
+    for(const id of ['agents','variants']) $(id).closest('label').hidden = true;
+    $('interrupt').textContent = '停止后续编排';
+  }
   setBusy(!!state.active);
   $('connection').textContent = state.connected?'已连接':'未连接';$('connection').classList.toggle('ready',state.connected);
   $('project').textContent = state.project || '';
@@ -37,6 +47,7 @@ function render(state) {
     catalog=state.catalog;
     options('models',catalog.models.map(m=>({id:m.providerID+'/'+m.id,label:m.providerID+' / '+m.name})),'沿用会话模型');
     options('agents',catalog.agents.map(a=>({id:a.id,label:a.name})),'沿用会话 Agent');
+    if(direct) $('models').selectedIndex=1;
   }
   if(state.sessions)options('sessions',state.sessions.map(s=>({id:s.id,label:s.title||s.id})),'选择或新建会话',state.session||'');
   if(JSON.stringify(state.plans)!==lastPlans){
@@ -56,9 +67,9 @@ function render(state) {
     const box=$('messages'),atBottom=box.scrollHeight-box.scrollTop-box.clientHeight<90;
     if(state.messages?.length) {
       box.replaceChildren();
-      for(const message of state.messages){const row=element('article',undefined,'message '+message.role);row.append(element('div',message.role==='user'?'你':'OPENCODE','role'),element('div',message.text));if(message.files?.length)row.append(element('div',message.files.join(' · '),'file-names'));box.append(row);}
+      for(const message of state.messages){const row=element('article',undefined,'message '+message.role);row.append(element('div',message.role==='user'?'你':direct?'GLM':'OPENCODE','role'),element('div',message.text));if(message.files?.length)row.append(element('div',message.files.join(' · '),'file-names'));box.append(row);}
       if(atBottom)box.scrollTop=box.scrollHeight;
-    } else box.replaceChildren(element('div','连接 OpenCode，开始图文对话或多步骤任务。','empty'));
+    } else box.replaceChildren(element('div',direct?'连接 CATIA，开始图文对话或多步骤任务。':'连接 OpenCode，开始图文对话或多步骤任务。','empty'));
     $('tools').replaceChildren();
     for(const tool of state.tools||[]) {
       const card=element('div',undefined,'tool'),title=element('div',undefined,'tool-title');
@@ -75,9 +86,9 @@ function render(state) {
   if(state.active){operation=state.active;sessionStorage.setItem('phyxiOperation',operation);$('job-status').textContent='正在执行 · '+state.active;}
 }
 async function action(fn){if(requestBusy)return;requestBusy=true;setBusy(busy);try{await fn();}catch(error){notice(error.message,true);}finally{requestBusy=false;setBusy(busy);}}
-$('connect').onclick=()=>action(async()=>{notice('正在连接本机 OpenCode…');render(await api('connect',{}));notice('已连接。文字、图片与工具在同一会话中连续工作。');});
+$('connect').onclick=()=>action(async()=>{notice(direct?'正在连接 CATIA 工具…':'正在连接本机 OpenCode…');render(await api('connect',{}));notice('已连接。文字、图片与工具在同一会话中连续工作。');});
 $('new').onclick=()=>action(async()=>{render(await api('new',choose()));notice('新对话已建立');});
-$('sessions').onchange=()=>action(async()=>{if(!$('sessions').value)return;render(await api('select',{session:$('sessions').value}));$('models').value='';$('agents').value='';$('variants').value='';notice('已切换会话，沿用该会话模型和 Agent');});
+$('sessions').onchange=()=>action(async()=>{if(!$('sessions').value)return;render(await api('select',{session:$('sessions').value}));if(!direct){$('models').value='';$('agents').value='';$('variants').value='';}notice(direct?'已切换会话':'已切换会话，沿用该会话模型和 Agent');});
 $('models').onchange=()=>{const m=catalog.models.find(m=>m.providerID+'/'+m.id===$('models').value);options('variants',(m?.variants||[]).map(v=>({id:typeof v==='string'?v:v.id,label:typeof v==='string'?v:v.id})),'沿用模型变体');};
 $('refresh').onclick=()=>action(async()=>{const state=await api('refresh',{});render(state);notice(state.pending?'原请求仍在执行或等待确认；未重发':'已有结果已刷新');});
 $('full').onclick=()=>action(async()=>{await api('full',{});notice('已打开同一会话的 OpenCode 原生界面');});

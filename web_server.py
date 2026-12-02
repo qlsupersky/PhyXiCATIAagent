@@ -10,7 +10,6 @@ import secrets
 import threading
 from urllib.parse import urlparse
 import webbrowser
-from web_backend import WebBackend
 
 ROOT = Path(__file__).resolve().parent
 
@@ -66,6 +65,8 @@ def create_server(backend, port=0, token=None):
                 elif route == '/api/interrupt': result = backend.interrupt()
                 elif route == '/api/stop-waiting': result = backend.stop_waiting()
                 elif route == '/api/full':
+                    if getattr(backend,'mode',None) == 'direct':
+                        return self.reply({'error':'当前入口使用本机 GLM 连接器'},404)
                     with backend.guard:
                         if not backend.link.session: backend.new()
                         result = {'pid': backend.link.open_full_interface()}
@@ -82,6 +83,7 @@ def create_server(backend, port=0, token=None):
 
 
 def main():
+    from web_backend import WebBackend
     parser = argparse.ArgumentParser()
     parser.add_argument('--workspace', type=Path)
     parser.add_argument('--project', type=Path)

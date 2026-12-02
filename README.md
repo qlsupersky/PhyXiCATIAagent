@@ -2,6 +2,8 @@
 
 **CATIA V5 自然语言原生建模插件 · OpenCode + MCP · 当前预发布版本 0.7.0**
 
+本分支新增 [GLM 直连 WebUI](WEBUI-DIRECT-GLM.md)。本地 Python 连接器直接调用模型 API，提交 JavaScript 到 CATIA Code Mode。
+
 0.7.0 新增本地 WebUI、Electron 桌面工作台、保留原工具的多步骤 MCP 扩展及逐步结果反馈。安装与使用见 [WEBUI-070.md](WEBUI-070.md)。0.7.0 已作为预发布版本提供；开发与验证完成于 2026-10-31，公开同步于 2026-11-02。
 
 新增 [WebUI + GLM-5.3-Flash 程序编排入口](WEBUI-PTC-GLM.md)：在原有 WebUI 会话中由 GLM 编写 PTC JavaScript，通过 Code Mode0.3.0 调用 CATIA，无需 Codex 原生界面。已完成轮毂参数修改、保存重开与 STEP 导出；原 0.7.0 Release 保留。
