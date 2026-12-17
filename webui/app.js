@@ -133,6 +133,7 @@ async function observeModel(capture = false) {
     image.hidden = true;
     try {
       const state = await api('observe', {capture});
+      bindModel(state);
       if (!state.document_id) {
         panel.textContent = 'CATIA 中没有打开的文档';
         return;
@@ -148,7 +149,8 @@ async function observeModel(capture = false) {
         if (features.length) panel.append(element('div', features.slice(0, 20).join(' · ')));
       }
       for (const item of state.reviews) {
-        const label = item.kind === 'measurement' ? item.target + ' ' + item.actual + ' · ' + item.health :
+        const label = item.kind === 'face' ? '已关联原生面' :
+          item.kind === 'measurement' ? item.target + ' ' + item.actual + ' · ' + item.health :
           item.text || item.axis + ' = ' + item.offset_mm + ' mm';
         panel.append(element('div', item.id + ' · ' + label,
           item.health === 'fail' || item.severity === 'error' ? 'review-error' : 'review-item'));
@@ -159,13 +161,134 @@ async function observeModel(capture = false) {
       }
     } catch (error) {
       panel.textContent = error.message;
-      $('watch-model').checked = false;
+      bindModel({});
     }
   });
 }
 $('observe').onclick = () => observeModel();
 $('capture').onclick = () => observeModel(true);
-setInterval(() => {
-  if ($('watch-model').checked && $('cad-review').open && !document.hidden) observeModel();
-}, 10000);
+let modelPath, pageOffset=0, pendingWatch=false, watchController;
+const planes=new Map();
+function bindModel(state) {
+  const next=state.document?.type==='CATPart' ? state.document_id : null;
+  $('native-review').hidden=!next;
+  if(next===modelPath)return;
+  modelPath=next;
+  $('face-controls').hidden=true;
+  $('faces').replaceChildren();
+  $('review-status').textContent='';
+  $('note').value='';
+  $('depth').hidden=true;
+  $('reset-clip').disabled=!planes.has(modelPath);
+}
+function review(actionName, extra={}, onResult) {
+  if(busy || requestBusy || !modelPath) return;
+  return action(async()=>{
+    const status=$('review-status');
+    status.textContent='正在读取 CATIA…';
+    try {
+      const result=await api('review',{document_id:modelPath,action:actionName,...extra});
+      if(result.jpeg) {
+        $('model-image').src='data:image/jpeg;base64,'+result.jpeg;
+        $('model-image').hidden=false;
+      }
+      status.textContent=onResult ? onResult(result) : '操作完成';
+      if(result.capture_failed){
+        $('model-image').hidden=true;
+        status.textContent+=' · 截图失败，请手动刷新查看，勿重复写入';
+      }
+    } catch(e) {status.textContent=e.message+' · 请核对实际状态，勿重发修改';}
+  });
+}
+function listFaces(offset){
+  review('faces',{offset,limit:20},data=>{
+    pageOffset=offset;
+    $('faces').replaceChildren(...data.items.map((item,i)=>new Option((i+offset+1)+' · '+item.type,item.label)));
+    $('prev-faces').disabled=!offset;
+    $('next-faces').disabled=offset+20>=data.count;
+    $('face-controls').hidden=!data.items.length;
+    return data.count+' 个原生面 · 序号仅用于本页显示';
+  });
+}
+$('get-faces').onclick=()=>listFaces(0);
+$('prev-faces').onclick=()=>listFaces(pageOffset-20);
+$('next-faces').onclick=()=>listFaces(pageOffset+20);
+$('clear-face').onclick=()=>review('clear',{capture:true});
+$('highlight').onclick=()=>review('highlight',{label:$('faces').value,capture:true});
+$('color-face').onclick=()=>review('color',{label:$('faces').value,capture:true,
+  rgb:$('tint').value.slice(1).match(/../g).map(x=>parseInt(x,16))},r=>'已回读 RGB '+r.rgb.join(' / '));
+$('annotate').onclick=()=>{
+  const text=$('note').value.trim();
+  if(!text){$('review-status').textContent='请填写标注文字';return;}
+  review('annotate',{text,label:$('faces').value,capture:true},r=>'标注已写入 · '+r.text);
+};
+$('clip').onclick=()=>review('clip',{},r=>{
+  if(!planes.has(modelPath))planes.set(modelPath,r);
+  const input=$('depth');
+  input.min=Math.max(.01,r.focus-(r.far-r.focus)*.98);
+  input.max=r.far-.01;
+  input.step=.01;
+  input.value=r.mode===1?r.near:r.focus;
+  input.hidden=false;
+  $('reset-clip').disabled=false;
+  return '拖动后松开，在 CATIA 沿视线裁剪';
+});
+$('depth').oninput=()=>{$('review-status').textContent='近裁剪距离 '+$('depth').value;};
+$('depth').onchange=()=>review('clip',{mode:1,near:Number($('depth').value),capture:true},
+  r=>'当前近裁剪距离 '+r.near.toFixed(2));
+$('reset-clip').onclick=()=>{
+  const {mode,near,far}=planes.get(modelPath);
+  review('clip',{mode,near,far,capture:true},()=>{
+    planes.delete(modelPath);$('depth').hidden=true;$('reset-clip').disabled=true;
+    return '已恢复原视口裁剪设置';
+  });
+};
+async function watch(signal){
+  let cursor='';
+  while(!signal.aborted){
+    try{
+      const response=await fetch('/api/events?watch=1&tail=1',{signal,headers:{
+        Authorization:'Bearer '+token,...(cursor?{'Last-Event-ID':cursor}:{})}});
+      if(!response.ok)throw Error('SSE '+response.status);
+      $('watch-status').textContent='事件流已连接';
+      const reader=response.body.pipeThrough(new TextDecoderStream()).getReader();
+      let buffer='';
+      while(!signal.aborted){
+        const {value,done}=await reader.read();
+        if(done)break;
+        const frames=(buffer+value).split('\n\n');
+        buffer=frames.pop();
+        for(const frame of frames){
+          const id=frame.match(/^id: (\d+)/m);
+          if(!id)continue;
+          cursor=id[1];
+          if(/^event: (cad_activity|catia_window|\w+_changed|removed)$/m.test(frame)){
+            pendingWatch=true;
+            $('watch-status').textContent='已收到事件 '+cursor;
+          }
+        }
+      }
+    }catch(e){
+      if(signal.aborted)return;
+      $('watch-status').textContent='事件流重连中，保留定时复核';
+    }
+    await new Promise(resolve=>setTimeout(resolve,3000));
+  }
+}
+$('watch-model').onchange=()=>{
+  watchController?.abort();
+  $('watch-status').textContent='';
+  if($('watch-model').checked){
+    pendingWatch=true;
+    watchController=new AbortController();
+    watch(watchController.signal);
+  }
+};
+setInterval(()=>{pendingWatch=true;},30000);
+setInterval(()=>{
+  if(!pendingWatch || busy || requestBusy || !$('watch-model').checked ||
+    !$('cad-review').open || document.hidden) return;
+  pendingWatch=false;
+  observeModel(!$('model-image').hidden);
+},1000);
 poll();

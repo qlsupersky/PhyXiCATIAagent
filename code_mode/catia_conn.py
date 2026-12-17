@@ -12,7 +12,7 @@ from typing import Literal
 from mcp.server.fastmcp import FastMCP
 from mcp.types import CallToolResult, ImageContent, TextContent
 
-from conn_core import Connector, ConnectorEngine
+from conn_core import Connector, ConnectorEngine, interactive_config
 from engine import load_config
 from feedback import content_for_status
 
@@ -129,6 +129,33 @@ def server(conn):
                                center_mm, tolerance_mm, expected_count)
 
     @mcp.tool()
+    async def trace_face(document_id: str, before: str, after: str, face_id: str) -> dict:
+        """Compare a STEP face f-number between two saved-model snapshot IDs by measured overlap.
+        Evidence only, never use STEP indices to select CATIA geometry.
+        """
+        return await conn.trace_face(document_id, before, after, face_id)
+
+    @mcp.tool()
+    async def native_faces(document_id: str, offset: int = 0, limit: int = 20) -> dict:
+        """Enumerate current main-body CATIA face labels. Replaces and clears current selection."""
+        return await conn.review(document_id, "faces", offset=offset, limit=limit)
+
+    @mcp.tool()
+    async def pin_face(document_id: str, item_id: str, label: str) -> dict:
+        """Highlight one exact native face, then store the verified reference for later use."""
+        await conn.inspect(document_id)
+        hit = await conn.review(document_id, "highlight", label=label)
+        return conn.state.item(document_id, item_id, "face", {"label": hit["label"]})
+
+    @mcp.tool()
+    async def locate_face(document_id: str, item_id: str) -> dict:
+        """Re-resolve a stored exact main-body face label. Never substitute nearest geometry."""
+        item = conn.state.item(document_id, item_id)
+        if item["kind"] != "face":
+            raise ValueError("Expected a pinned CATIA face")
+        return await conn.review(document_id, "highlight", label=item["label"])
+
+    @mcp.tool()
     def trace_lineage(document_id: str, entity_id: str) -> dict:
         """Query observed name history by exact Body/Feature or full parameter name."""
         return conn.state.lineage(document_id, entity_id)
@@ -212,7 +239,7 @@ def main():
     options = parser.parse_args()
     if not options.node:
         parser.error("Specify --node or add Node.js to PATH")
-    config = load_config(options.backends)
+    config = interactive_config(load_config(options.backends))
     engine = ConnectorEngine(config["catia-v5"]["env"]["PHYXI_NATIVE_WORKSPACE"],
                              config, options.node, worker=options.worker)
     engine.trusted_python = options.trusted_python

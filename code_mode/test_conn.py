@@ -125,6 +125,8 @@ class ConnectorTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaisesRegex(ValueError, "consumed"):
             await self.conn.stage(DOC, "edit", a["revision"], steps)
         self.assertEqual(self.calls.count("catia_plan_run"), 1)
+        activity = [e for e in state.events() if e["event"] == "cad_activity"]
+        self.assertEqual([e["data"]["tool"] for e in activity], ["catia_plan_run"])
         self.assertEqual(state.query(DOC)[0]["health"], "fail")
         self.assertEqual(state.lineage(DOC, "height")["observations"][-1]["values"], [12, 15])
         self.assertEqual(State(self.engine.root).read(DOC)["revision"], record["new_revision"])

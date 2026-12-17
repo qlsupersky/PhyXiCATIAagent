@@ -2,7 +2,7 @@
 
 **[CATIA-Conn 独立连接器 · 安装、脚本示例与实测](code_mode/CATIA-CONN.md)**
 
-本分支提供 stdio MCP 服务、QuickJS 和可选的可信 Python 脚本运行方式。支持文档检查、分阶段修改、STEP 几何分析、截面图、测量公差与 WebUI 事件流。已有 Code Mode 环境可从 `python code_mode/conn_call.py health` 开始。
+本分支提供 stdio MCP、QuickJS 及可选的可信 Python 运行方式。直连 WebUI 支持原生面高亮、着色、三维文字标注、视口裁剪和事件刷新。连接器可保存原生面引用，并对比 STEP 快照的面分裂与合并。已有 Code Mode 环境可从 `python code_mode/conn_call.py health` 开始。另见[轮毂、顶盖及翼子板示例和验证范围](code_mode/CATIA-CONN.md#汽车零件验证)。
 
 **CATIA V5 自然语言原生建模插件 · OpenCode + MCP · 当前预发布版本 0.7.0**
 

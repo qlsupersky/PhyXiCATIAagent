@@ -10,7 +10,7 @@ from plan_engine import PlanEngine, PlanInputError, PLAN_TOOLS
 ADAPTER_SOURCE_SHA256 = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
 
 
-def make_server(upstream=None, workspace=None, gate=None):
+def make_server(upstream=None, workspace=None, gate=None, interactive=False):
     if upstream: sys.path.insert(0, str(Path(upstream).resolve()))
     from catia_mcp.server import CATIAMCPServer, structured_result, failure
     from jsonschema import validate, ValidationError
@@ -24,6 +24,15 @@ def make_server(upstream=None, workspace=None, gate=None):
     class EnhancedServer(CATIAMCPServer):
         def __init__(self):
             super().__init__()
+            if interactive:
+                from catia_review import NativeReview
+                module = NativeReview(self.connection)
+                self._tool_modules.append(module)
+                for spec in module.get_tool_definitions():
+                    if spec["name"] in self._tool_router:
+                        raise ValueError("Conflicting review tool")
+                    self._tool_router[spec["name"]] = module
+                    self._schemas[spec["name"]] = spec["inputSchema"]
             self.original_schemas = dict(self._schemas)
             self._tool_modules.append(PlanModule())
             self.plans = PlanEngine(workspace, gate, self.raw_dispatch, self.validate_original)
@@ -89,13 +98,14 @@ def main():
     import argparse
     parser = argparse.ArgumentParser()
     parser.add_argument('--upstream', default=os.environ.get('CATIA_UPSTREAM'))
+    parser.add_argument('--interactive', action='store_true')
     args = parser.parse_args()
     workspace = Path(os.environ['PHYXI_NATIVE_WORKSPACE']).resolve()
     workspace.mkdir(parents=True, exist_ok=True)
     os.environ.setdefault('CATIA_MCP_LOG_FILE', str(workspace / 'catia-mcp.log'))
     output = workspace / 'catia-v5-models'; output.mkdir(exist_ok=True)
     os.chdir(output)
-    asyncio.run(make_server(args.upstream).run())
+    asyncio.run(make_server(args.upstream, interactive=args.interactive).run())
 
 
 if __name__ == '__main__': main()

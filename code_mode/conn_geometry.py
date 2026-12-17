@@ -115,5 +115,11 @@ if __name__ == "__main__":
     path = Path(sys.argv[1])
     spec = json.loads(sys.argv[2])
     shape = load_step(path)
-    report = section_image(shape, spec, path.with_suffix(".png")) if spec else describe(shape)
-    path.with_suffix(".json").write_text(json.dumps(report, allow_nan=False), encoding="utf-8")
+    output = path.with_suffix(".json")
+    if spec and "compare" in spec:
+        from conn_lineage import trace
+        report = trace(faces(shape), faces(load_step(Path(spec["compare"]))), spec["index"])
+        output = Path(sys.argv[3])
+    else:
+        report = section_image(shape, spec, path.with_suffix(".png")) if spec else describe(shape)
+    output.write_text(json.dumps(report, allow_nan=False), encoding="utf-8")

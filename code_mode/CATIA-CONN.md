@@ -58,11 +58,13 @@ python code_mode/conn_call.py operation_script_exec --trusted-python --request-i
 
 程序参数和包装代码共用 64 KiB 上限。最终返回值不超过 8192 字节，最多 100 次后端调用。Python 标准输出保留前 1024 个字符。单次工作进程应在约 10 秒内发起下一次 MCP 请求或返回，CAD 等待另计。运行中用 operation_status 及原 operation_id 查询进度。重复的同编号同内容请求返回记录，变更内容需新编号。状态不明时核对原执行结果，已经完成的 CAD 步骤可能保留。
 
-## 19 项工具
+## 23 项工具
 
 | 工具 | 用途 |
 |---|---|
-| health、ptc_catalog | 检查 2 个后端，查询 104 项能力及参数定义 |
+| health、ptc_catalog | 检查 2 个后端。本机使用交互适配器时发现 102 项 catia-v5 和 3 项 native-modeling 工具 |
+| native_faces、pin_face、locate_face | 分页读取主实体原生面，验证并保存标签，再按文档和标签精确查找并高亮 |
+| trace_face | 对比同一路径的两次 live_brep 快照，测量原有面的重合、分裂或合并区域 |
 | operation_script_exec、operation_status | 运行脚本、轮询状态、获取执行反馈 |
 | context、inspect_document、capture_view | 获取活动文档标识、特征与参数分页、惯性、视口 JPEG |
 | live_state、events_since、trace_lineage | 采样模型、读取变更历史、按完整参数名或 Body/Feature 跟踪观察记录 |
@@ -90,8 +92,36 @@ python code_mode/conn_call.py operation_script_exec --trusted-python --request-i
 - live_brep 初次调用导出新的 STEP。分页时传原 snapshot_id，edges=true 可获取曲线类型、边长和相邻面。find_faces 只在对应快照内筛选，先检查 matched 和 count。面签名是几何摘要，不能用作原生 Face.N。孔壁可能分成多个圆柱面。
 - update_measurement_tolerance 的 target 可用 volume_mm3、area_mm2 或完整参数名。两项公差都填非负幅值。查询 fta_query 前用 live_state 刷新，无法解析的测量标为 unresolved。
 - 本地检查记录按文档路径存储。另存为的文件采用新标识。未保存零件的名称可能被重用，正式跟踪前请先保存。对同一路径替换文件或重命名特征时需要重新核对引用。
-- 在 [GLM 直连 WebUI](../WEBUI-DIRECT-GLM.md) 的右侧展开“CATIA 模型检查”，可读取活动文档、查看截图，或勾选每 10 秒采样。当前页面隐藏、面板折叠或聊天繁忙时暂停自动采样。浏览器可使用本机 WebUI 的 Bearer 认证访问 GET /api/events?since_seq=0，接收已记录的 SSE 事件并通过 Last-Event-ID 续读。单独订阅事件只读取记录。
+- 在 [GLM 直连 WebUI](../WEBUI-DIRECT-GLM.md) 右侧展开“CATIA 模型检查”，点击“读取模型”。勾选“跟随模型变化”后，连接器在程序结束时发出 cad_activity 提示，WebUI 还会监听单个 CATIA 主窗口线程的 Windows 名称变化事件，比较窗口标题后发送 catia_window。窗口事件中不保存标题。刷新后用 live_delta 判断实际变化。原生手动编辑可能不改变标题，每 30 秒补采样。页面隐藏、面板折叠或对话繁忙时暂停自动采样。
+- 本机 WebUI 使用 Bearer 认证访问 GET /api/events?since_seq=0，可用 Last-Event-ID 续读。watch=1 启用独立窗口监听线程，首次连接 tail=1 从最新记录开始。取消勾选停止页面订阅，监听线程随 WebUI 服务退出。多个 CATIA 实例可能无法可靠识别窗口。窗口通知只触发刷新，不能代替读回。单独使用 MCP 时用 events_since 不带文档过滤读取全局活动，调用 live_state 采样当前模型。
 - 工作目录下 code-mode 的 catia-conn.sqlite 保存快照、事件与检查项，conn-assets 保存截图和 STEP 分析文件。各次采样的 PTC 证据也存放在该工作目录，持续监视会占用磁盘。
+
+### 原生审阅与面追踪
+
+直连 WebUI 和 catia_conn.py 检测到以 catia_adapter.py 启动的标准后端时，在内存中启用本分支的 --interactive 适配器。原配置文件和其他客户端保持原样。需要 pywin32、上游 catia_mcp 和可用的 CATIA V5 Automation。自定义后端请先用 ptc_catalog 检查 catia_review。
+
+1. 已保存的 CATPart 可使用“读取原生面”。此操作替换并清空 CATIA 当前选择集。使用主实体的 Topology.CGMFace，列表按 20 条分页。序号只在当前列表中有效。点击“高亮”确认目标，随后可以写入面颜色或三维文字。写入后在 CATIA 中检查并保存。颜色写入采用非继承模式。标注依赖 FT&A 能力，首次会创建 ISO 标注集与 XY 视图，默认位置固定，多个标注可能重叠。中途失败可能保留部分修改。
+2. 点击“视口裁剪”，拖动滑块并松开，CATIA 将沿视线调整近裁剪距离。点击“恢复裁剪”还原该页面保存的原始设置，切换页面或关闭前请恢复。该操作不切除材料。精确坐标截面仍使用 update_section_view 与 activate_section_view。
+3. 程序内可使用 `await v5.catia_review({action:'selection',document_id:args.path})`。其他动作包括 faces、highlight、clear、color、read_color、annotate、annotations、clip、activate 和 geoset_visibility。通过原生面 label 或唯一特征名 feature 指定对象，标注仅接受面。读取 faces 建议在程序内过滤后返回短摘要。
+4. 在外层 MCP 用 native_faces 获取 label，pin_face 保存到指定 item_id，locate_face 在当前主实体中重新枚举并高亮唯一精确匹配。原生标签可能因重建而失效。同路径替换文件、拓扑语义改变后仍须人工确认，不能保证标签一直表示原来的设计意图。
+5. trace_face 使用 document_id、before、after、face_id。before 与 after 分别为两次 live_brep 的 snapshot_id，face_id 为原快照的 f 编号。验证文件 SHA-256 后，OpenCascade 计算世界坐标下的公共面积，报告 coincident、partial_overlap、split、merged、split_with_loss 或 merged_with_gain。无重合、候选冲突时返回 unresolved 或 ambiguous。每份快照最多 512 个面，面积阈值 0.00001 mm²。旧快照缺少摘要时需重新采集。位置改变、非重合曲面和含独立辅助曲面的 STEP 可能无法匹配，几何证据不会触发自动重绑定或写入。
+
+### 汽车零件验证
+
+2026 年 12 月 18 日在 CATIA V5 B33 通过 stdio MCP 实测。使用本次编写的 JavaScript 编排程序，分别在新零件中建模。GLM 服务请求返回 HTTP 403，尚未验证从自然语言开始的独立 GLM 对话。每个模型保存、重开，导出后均得到一个有效实体。下表为最终状态。
+
+| 样件 | 核心操作 | CATIA 体积 mm³ | STEP 体积 mm³ | 抽样射线 |
+|---|---|---:|---:|---:|
+| 轮毂 | 16 个窗口、5 个安装孔、中心孔、Hub 高度 65 → 70 mm | 4,835,323.4319 | 4,835,323.4321 | 134/134 |
+| 顶盖 | 49 点、7 样条、2 mm 加厚、540 × 330 mm 天窗、4 孔 | 2,279,441.3692 | 2,277,771.0960 | 77/77 |
+| 翼子板 | 49 点、7 样条、2 mm 加厚、R330 轮拱、4 孔 | 1,028,105.8860 | 1,032,553.3234 | 86/86 |
+
+顶盖与翼子板体积差异约为 −0.073% 和 +0.433%，原因尚未确定。射线检查覆盖指定位置的材料与通空情况，未验证整车装配、完整孔拓扑、A级曲面连续性或制造质量。
+
+- [轮毂程序](examples/conn-wheel.js) 使用 args.spokes 指定 8 到 24 辐，实测 16 辐。原生宏创建 6 个特征并校验解析体积。阶段修改及审阅是独立测试。轮毂主实体返回 77 个 CATIA 原生面，STEP 为 86 面，不能按编号互换。Hub 原生端面在改高和重开后按 label 找回，RGB 读回为 22、180、244。另一个面创建了三维文字，重开后标注集计数为 1。
+- [曲面程序](examples/conn-panel.js) 使用 args.kind 选择 roof 或 fender，args.dest 必须是一个未占用的绝对 CATPart 路径。测试时构造几何集在重开后单独隐藏并保存，样例已整合此步骤。使用 conn_call.py operation_script_exec 的 --file、--args 及独立 --request-id 提交。保存操作可能弹出同名文件提示，请只指定全新路径。
+- 对 live_brep 返回的 file 执行 `python code_mode/examples/check_conn_parts.py wheel "D:\example\wheel.stp"`，另两项将 wheel 换为 roof 或 fender 并指向对应文件。该脚本只验证上述样件的设计位置。
+- 在单独的 100 × 60 mm 测试板上加入贯穿顶面的加强筋，原 6,000 mm² 的平面分裂成两个 2,700 mm² 的面，记录覆盖 600 mm²。删除测试筋后观察到两个面合并并恢复 600 mm²。轮毂中心孔壁增高的快照对比返回 partial_overlap。
 
 ## 与 SW-Conn 的对应关系及验证
 
@@ -100,9 +130,9 @@ python code_mode/conn_call.py operation_script_exec --trusted-python --request-i
 | SW-Conn 机制 | CATIA 实现及差异 |
 |---|---|
 | C# Add-in 主线程、命名管道、独立 Python worker | stdio MCP、独立 Python 或 QuickJS 工作进程、持久化 Code Mode 代理与两套本机后端，沿用共享执行门 |
-| 几何语义选择、持久实体引用 | STEP 面筛选与唯一性检查。原生持久引用、实时选择集和面分裂／合并追踪尚未接入 |
+| 几何语义选择、持久实体引用 | STEP 面筛选、原生选择集、精确标签复查及公共面积追踪。缺少任意拓扑重建后的语义重绑定 |
 | Stage Ledger | 版本核对、路径断言、重复阶段去重、状态查询。跨阶段命名输出依赖和任意回滚仍有缺口 |
-| Live Twin、原生 FT&A、WebView2 | WebUI 采样、可续读的事件、独立检查记录、截面图。CATIA 内嵌任务窗格、原生 PMI 写回、视口操纵器、染色和圆盘菜单尚未实现 |
+| Live Twin、原生 FT&A、WebView2 | WebUI 事件刷新、原生文字、染色、高亮、裁剪与独立检查记录。原生语义公差、窗口内三轴操纵器、圆盘菜单和完整文档事件仍有缺口 |
 | SW 运动研究、专用特征和脚本重建 | 工程图、装配、参数和 GSD 通过原有工具调用。SW 运动研究和任意模型反推建模程序未移植 |
 
 2026 年 12 月 18 日在 CATIA V5 中通过 stdio 测试。Python 创建外径 72、内径 18、高度 12 mm 的圆环。CATIA 读回 45,804.4209 mm³，独立 STEP 检查得到 1 个有效实体、6 个面和 12 条边。Z=6 mm 截面成功返回 PNG。阶段修改将高度调到 15 mm，另存重开得到 57,255.5261 mm³。确认了重复请求去重、旧版本拒绝、参数历史以及原体积检查转为超差。该测试使用明确编写的脚本，未评测模型自主推理或全部后端工具。

@@ -39,6 +39,11 @@ def create_server(backend, port=0, token=None):
             if cursor < 0 or cursor >= 2**63:
                 return self.reply({'error': 'Invalid event cursor'}, 400)
             state = backend.runtime.connector.state
+            if query.get("watch") == ["1"]:
+                backend.runtime.window_events.start()
+            if query.get("tail") == ["1"] and not self.headers.get("Last-Event-ID"):
+                with state.transaction() as db:
+                    cursor = db.execute("SELECT COALESCE(MAX(seq),0) FROM events").fetchone()[0]
             self.send_response(200)
             self.send_header('Content-Type', 'text/event-stream; charset=utf-8')
             self.send_header('Cache-Control', 'no-cache')
@@ -86,6 +91,8 @@ def create_server(backend, port=0, token=None):
                 if route == '/api/connect': result = backend.connect()
                 elif route == '/api/observe' and getattr(backend, 'mode', None) == 'direct':
                     result = backend.observe(body.get('capture') is True)
+                elif route == '/api/review' and getattr(backend, 'mode', None) == 'direct':
+                    result = backend.review(body)
                 elif route == '/api/new': result = backend.new(body.get('model'), body.get('agent'))
                 elif route == '/api/select': result = backend.select(body['session'])
                 elif route == '/api/refresh': result = backend.refresh()

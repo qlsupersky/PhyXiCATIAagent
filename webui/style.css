@@ -5,6 +5,14 @@
 #cad-review label {display: flex; align-items: center; gap: 5px; margin: 10px 0}
 #model-facts {overflow-wrap: anywhere; color: #344657; line-height: 1.65; max-height: 240px; overflow-y: auto}
 #model-image {width: 100%; border-radius: 7px; margin-top: 10px}
+#native-review {border-top:1px solid #dce3e9; margin-top:10px; padding-top:6px}
+#native-review button {padding:7px 9px; font-size:12px}
+#native-review .control-row {flex-wrap:wrap; gap:5px}
+#native-review select, #note, #depth {width:100%; margin:6px 0}
+#tint {width:44px; padding:1px; cursor:pointer}
+#note {border:1px solid #cdd9df; padding:8px; border-radius:6px; font:inherit}
+#depth {accent-color:#137c70}
+#watch-status, #review-status {font-size:12px; color:#146b62; overflow-wrap:anywhere; margin:5px 0}
 .review-item, .review-error {padding: 5px 8px; margin-top: 4px; border-left: 3px solid #137c70; background: #f1f7f6}
 .review-error {background: #fff1ee; border-color: #ae372b; color: #91261c}
 @media(max-width:850px) {

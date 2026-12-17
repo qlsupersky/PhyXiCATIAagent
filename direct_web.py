@@ -31,6 +31,8 @@ class PTCRuntime:
         from conn_core import Connector
         self.engine = engine
         self.connector = Connector(engine)
+        from conn_events import WindowEvents
+        self.window_events = WindowEvents(self.connector.state)
         self.loop = asyncio.new_event_loop()
         self.thread = threading.Thread(target=self.loop.run_forever, daemon=True)
         self.thread.start()
@@ -48,6 +50,7 @@ class PTCRuntime:
         return self.wait(self.engine.wait_status(request_id, wait))
 
     def close(self):
+        self.window_events.close()
         self.wait(self.engine.aclose())
         self.loop.call_soon_threadsafe(self.loop.stop)
         self.thread.join()
@@ -161,6 +164,24 @@ class DirectWeb:
                 snapshot["jpeg"] = base64.b64encode(image).decode("ascii")
             return snapshot
 
+    def review(self, body):
+        with self.guard:
+            self._free()
+            action = body["action"]
+            if action not in ("clip", "faces", "highlight", "color", "clear", "annotate", "selection"):
+                raise ValueError("Unknown review action")
+            options = {k: body[k] for k in ("near", "far", "mode", "label", "text", "rgb", "offset", "limit")
+                       if k in body}
+            conn = self.runtime.connector
+            result = self.runtime.wait(conn.review(body["document_id"], action, **options))
+            if body.get("capture") is True:
+                try:
+                    image = self.runtime.wait(conn.capture(body["document_id"]))
+                    result["jpeg"] = base64.b64encode(image).decode("ascii")
+                except (OSError, ValueError, RuntimeError):
+                    result["capture_failed"] = True
+            return result
+
     def new(self, model=None, agent=None):
         with self.guard:
             self._free()
@@ -239,7 +260,14 @@ class DirectWeb:
             return {'operation_id':operation_id,'status':'RUNNING'}
 
     def _work(self, record, history, parts):
-        conversation = [{'role':'system','content':SYSTEM},*history,{'role':'user','content':parts}]
+        review_hint = (
+            "For native visual review, check catia_review in the catia-v5 catalog. "
+            "Use only exact labels from faces (paged, clears selection) or selection, "
+            "guard document_id, and never guess an ordinal. Distinguish STEP and native faces. "
+            "Highlight or clip only on request. Color and annotate write to the model. "
+            "Only change requested properties, report the readback and any partial effects."
+        )
+        conversation = [{'role':'system','content':SYSTEM+review_hint},*history,{'role':'user','content':parts}]
         disposition = 'SUCCEEDED'
         declaration = None
         try:
@@ -348,9 +376,10 @@ def main():
     protocol = args.protocol or ('responses' if urlsplit(base).hostname=='www.micuapi.ai' else 'chat')
     model = GLM(base,key,args.model,protocol)
     sys.path.insert(0,str(Path(__file__).parent/'code_mode'))
-    from engine import Engine, load_config
-    config = load_config(args.backends)
-    engine = Engine(config['catia-v5']['env']['PHYXI_NATIVE_WORKSPACE'],config,args.node,worker=args.worker)
+    from engine import load_config
+    from conn_core import ConnectorEngine, interactive_config
+    config = interactive_config(load_config(args.backends))
+    engine = ConnectorEngine(config['catia-v5']['env']['PHYXI_NATIVE_WORKSPACE'],config,args.node,worker=args.worker)
     backend = DirectWeb(args.project,model,PTCRuntime(engine))
     try:
         web,token = create_server(backend,args.port)

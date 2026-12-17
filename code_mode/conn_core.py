@@ -1,5 +1,6 @@
 """CATIA-Conn uses the existing durable Code Mode broker and shared CAD gate."""
 import asyncio
+import hashlib
 import json
 import math
 import ntpath
@@ -29,8 +30,37 @@ return true;
 """
 
 
+def interactive_config(config):
+    args = config["catia-v5"]["args"]
+    if args and Path(args[0]).name == "catia_adapter.py" and "--interactive" not in args:
+        args[0] = str(Path(__file__).resolve().parents[1] / "catia_adapter.py")
+        args.append("--interactive")
+    return config
+
+
 class ConnectorEngine(Engine):
     trusted_python = False
+
+    async def run(self, record):
+        await super().run(record)
+        folder = Path(record["evidence_directory"])
+        # Signal once per finished program. Do not recursively wake observers for reads.
+        for number in range(1, record["calls"] + 1):
+            path = folder / f"{number:03d}-intent.json"
+            if not path.exists():
+                continue
+            intent = json.loads(path.read_text(encoding="utf-8"))
+            tool = intent["tool"]
+            if tool.startswith(("catia_get_", "catia_list_", "catia_connect", "catia_screenshot",
+                                "catia_export", "modeling_status", "catia_plan_catalog", "catia_plan_status")):
+                continue
+            if tool == "catia_review" and intent["arguments"]["action"] in ("selection", "faces", "clip", "annotations"):
+                continue
+            state = State(self.root)
+            with state.transaction() as db:
+                state.emit(db, "", "cad_activity", {"request_id": record["request_id"],
+                           "tool": tool, "status": record["status"]})
+            break
 
     def worker_command(self, record):
         if record["code"].startswith(PYTHON):
@@ -169,10 +199,19 @@ assert(document.type === 'CATPart', 'Select a CATPart');
 await v5.catia_export({format:'step', file_path:""" + canonical(str(step)) + "});"))
         if not step.is_file() or not step.stat().st_size:
             raise ValueError("CATIA did not produce the requested STEP snapshot")
+        data = await self.analyze(step, section, base.with_suffix(".json"))
+        info = {"document_id": doc, "source": "CATIA STEP snapshot", "file": str(step), **data}
+        if section is None:
+            info["snapshot_id"] = base.name
+            info["step_sha256"] = hashlib.sha256(step.read_bytes()).hexdigest()
+            base.with_suffix(".brep.json").write_text(canonical(info), encoding="utf-8")
+        return info
+
+    async def analyze(self, step, section, output):
         # OpenCascade may write progress to stdout. Keep MCP stdio isolated.
         child = await asyncio.create_subprocess_exec(
             sys.executable, str(Path(__file__).with_name("conn_geometry.py")), str(step),
-            canonical(section), stdin=asyncio.subprocess.DEVNULL,
+            canonical(section), str(output), stdin=asyncio.subprocess.DEVNULL,
             stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE)
         try:
             _, error = await asyncio.wait_for(child.communicate(), timeout=180)
@@ -183,12 +222,29 @@ await v5.catia_export({format:'step', file_path:""" + canonical(str(step)) + "})
             raise
         if child.returncode:
             raise ValueError("STEP analysis failed: " + error.decode(errors="replace")[-480:])
-        data = json.loads(base.with_suffix(".json").read_text(encoding="utf-8"))
-        info = {"document_id": doc, "source": "CATIA STEP snapshot", "file": str(step), **data}
-        if section is None:
-            info["snapshot_id"] = base.name
-            base.with_suffix(".brep.json").write_text(canonical(info), encoding="utf-8")
-        return info
+        return json.loads(output.read_text(encoding="utf-8"))
+
+    async def trace_face(self, doc, before, after, face):
+        if not ntpath.isabs(doc) or not re.fullmatch("f[1-9][0-9]{0,4}", face) or before == after:
+            raise ValueError("Use two distinct snapshots of a saved model and an f-number")
+        files = []
+        for key in (before, after):
+            data = self.brep_snapshot(doc, key)
+            step = self.assets / (key + ".stp")
+            if not data.get("step_sha256") or hashlib.sha256(step.read_bytes()).hexdigest() != data["step_sha256"]:
+                raise ValueError("Missing or changed STEP digest. Capture new snapshots.")
+            files.append(step)
+        output = self.assets / (uuid.uuid4().hex + ".lineage.json")
+        report = await self.analyze(files[0], {"compare": str(files[1]), "index": int(face[1:])-1}, output)
+        result = {"before": before, "after": after, **report}
+        with self.state.transaction() as db:
+            self.state.emit(db, doc, "face_lineage", result)
+        return result
+
+    async def review(self, doc, action, **kwargs):
+        args = {"document_id": doc, "action": action, **kwargs}
+        record = await self.probe(guarded(doc, "await v5.catia_review(" + canonical(args) + ");"))
+        return unpack(record, "catia_review")
 
     def brep_snapshot(self, doc, snapshot_id):
         if not re.fullmatch("[0-9a-f]{32}", snapshot_id):
