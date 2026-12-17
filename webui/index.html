@@ -29,6 +29,13 @@
   </section>
 </main>
 <section class="inspector">
+  <details id="cad-review" hidden>
+    <summary>CATIA 模型检查</summary>
+    <div class="control-row"><button id="observe">读取模型</button><button id="capture">查看截图</button></div>
+    <label><input type="checkbox" id="watch-model"> 每 10 秒检查活动文档</label>
+    <div id="model-facts" role="status"></div>
+    <img id="model-image" alt="当前 CATIA 视图" hidden>
+  </details>
   <div class="section-label">执行反馈</div><h2>工具与步骤</h2>
   <div id="job-status" class="status-card">暂无执行中的任务</div>
   <div class="control-row"><button id="stop">停止等待</button><button id="interrupt" class="danger">中止本轮</button></div>

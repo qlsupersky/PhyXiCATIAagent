@@ -1,0 +1,146 @@
+"""Connector regressions. All tests use temporary workspaces and synthetic MCP replies."""
+import shutil
+import tempfile
+import unittest
+
+from catia_conn import server
+from conn_core import Connector, ConnectorEngine
+from conn_state import State
+
+DOC = r"C:\work\example.CATPart"
+
+
+class Fixture:
+    def __init__(self, config, folder):
+        self.calls = config["calls"]
+        self.height = 12
+        tools = ("connect", "get_active_document_info", "get_parameters", "list_documents",
+                 "get_inertia", "plan_run", "pad")
+        self.schemas = {"catia-v5": {}, "native-modeling": {}}
+        for name in ["catia_" + key for key in tools] + ["modeling_status"]:
+            target = "catia-v5" if name.startswith("catia_") else "native-modeling"
+            self.schemas[target][name] = {"name": name, "inputSchema": {"type": "object"}}
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *args):
+        pass
+
+    async def call(self, server, tool, args):
+        self.calls.append(tool)
+        document = {"type": "CATPart", "path": DOC, "name": "example.CATPart",
+                    "bodies": [{"name": "Body", "features": ["Pad"]}]}
+        if tool == "catia_plan_run":
+            steps = args["steps"]
+            self.height = steps[1]["arguments"]["value"]
+            return {"structuredContent": {"plan": {"steps": steps, "status": "SUCCEEDED",
+                                                   "results": [{"data": {}} for _ in steps]}}}
+        return {"structuredContent": {
+            "modeling_status": {"gate": {"status": "IDLE"}},
+            "catia_connect": "connected", "catia_get_active_document_info": document,
+            "catia_get_parameters": [{"name": "height", "value": self.height}],
+            "catia_get_inertia": {"volume_mm3": self.height * 100},
+            "catia_list_documents": [document], "catia_pad": {"ok": False, "message": "bad profile"}
+        }[tool]}
+
+
+class ConnectorTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.calls = []
+        self.engine = ConnectorEngine(folder.name, {"calls": self.calls}, shutil.which("node"), backend_factory=Fixture)
+        self.addAsyncCleanup(self.engine.aclose)
+        self.conn = Connector(self.engine)
+
+    async def test_mcp_surface(self):
+        mcp = server(self.conn)
+        names = {tool.name for tool in await mcp.list_tools()}
+        self.assertTrue({"health", "capture_view", "live_brep", "operation_script_exec",
+                         "update_measurement_tolerance", "stage_run"} <= names)
+        self.assertEqual(len(await mcp.list_resources()), 2)
+        await self.conn.health()
+        self.assertFalse(self.calls)
+
+    async def test_trusted_python_opt_in(self):
+        with self.assertRaisesRegex(ValueError, "trusted-python"):
+            await self.conn.script("trust", "result = 1", {}, "python", 10000)
+        self.assertFalse(self.calls)
+
+    async def test_python_compile_before_dispatch(self):
+        self.engine.trusted_python = True
+        state = await self.conn.script("syntax", "result = (", {}, "python", 10000)
+        self.assertEqual(state["status"], "FAILED")
+        self.assertIn("SyntaxError", state["error"])
+        self.assertFalse(self.calls)
+
+    async def test_python_sdk_and_duplicate(self):
+        self.engine.trusted_python = True
+        code = 'print("test")\nresult = sum(cad.get_inertia()["volume_mm3"] for _ in range(args["n"]))'
+        state = await self.conn.script("disk", code, {"n": 2}, "python", 10000)
+        self.assertEqual(state["output"], {"result": 2400, "stdout": "test\n"})
+        duplicate = await self.conn.script("disk", code, {"n": 2}, "python", 10000)
+        self.assertTrue(duplicate["cached_no_dispatch"])
+        with self.assertRaises(ValueError):
+            await self.conn.script("disk", code, {"n": 3}, "python", 10000)
+        self.assertEqual(self.calls.count("catia_get_inertia"), 2)
+
+    async def test_python_failure_cannot_continue(self):
+        self.engine.trusted_python = True
+        state = await self.conn.script("fail", "try:\n cad.pad()\nexcept RuntimeError:\n cad.get_inertia()",
+                                       {}, "python", 10000)
+        self.assertEqual(state["status"], "FAILED")
+        self.assertNotIn("catia_get_inertia", self.calls)
+
+    async def test_script_argument_is_data(self):
+        text = '"; throw Error("oops"); //'
+        record = await self.conn.script("js", "return args.text;", {"text": text}, "javascript", 10000)
+        self.assertEqual(record["output"], text)
+
+    async def test_identity_and_revision(self):
+        self.assertEqual((await self.conn.context())["document_id"], DOC)
+        with self.assertRaisesRegex(ValueError, "Active document changed"):
+            await self.conn.inspect("other")
+        a = await self.conn.live(DOC)
+        b = await self.conn.live(DOC, a["next_seq"])
+        self.assertEqual(a["revision"], b["revision"])
+        self.assertEqual(b["events"], [])
+        with self.assertRaisesRegex(ValueError, "Stale stage"):
+            await self.conn.stage(DOC, "edit", 0, [{"tool": "catia_update_part", "id": "u"}])
+        self.assertNotIn("catia_plan_run", self.calls)
+
+    async def test_append_guard_and_measurement(self):
+        a = await self.conn.inspect(DOC)
+        state = self.conn.state
+        state.item(DOC, "V", "measurement", {"target": "volume_mm3", "nominal": 1200,
+                                            "plus_tol": 1, "minus_tol": 1})
+        self.assertEqual(state.query(DOC)[0]["health"], "pass")
+        steps = [{"id": "h", "tool": "catia_set_parameter", "arguments": {"name": "height", "value": 15}}]
+        record = await self.conn.stage(DOC, "edit", a["revision"], steps)
+        self.assertEqual(record["status"], "SUCCEEDED")
+        self.assertGreater(record["new_revision"], a["revision"])
+        self.assertTrue((await self.conn.stage(DOC, "edit", a["revision"], steps))["cached_no_dispatch"])
+        steps[0]["arguments"]["value"] = 17
+        with self.assertRaisesRegex(ValueError, "consumed"):
+            await self.conn.stage(DOC, "edit", a["revision"], steps)
+        self.assertEqual(self.calls.count("catia_plan_run"), 1)
+        self.assertEqual(state.query(DOC)[0]["health"], "fail")
+        self.assertEqual(state.lineage(DOC, "height")["observations"][-1]["values"], [12, 15])
+        self.assertEqual(State(self.engine.root).read(DOC)["revision"], record["new_revision"])
+
+    async def test_stage_cannot_switch_document(self):
+        with self.assertRaisesRegex(ValueError, "in-document"):
+            await self.conn.stage(DOC, "edit", 1, [{"id": "switch", "tool": "catia_open_document"}])
+        self.assertFalse(self.calls)
+
+    async def test_overlay_isolation(self):
+        state = self.conn.state
+        await self.conn.inspect(DOC)
+        state.item(DOC, "A", "annotation", {"text": "human"})
+        state.item(DOC, "B", "linter", {"text": "review"})
+        with self.assertRaises(ValueError):
+            state.item(DOC, "A", "linter", {"text": "invalid"})
+        state.item(DOC, "B", delete=True)
+        self.assertEqual(state.query(DOC), [{"id": "A", "kind": "annotation", "text": "human"}])
+        self.assertEqual(state.events(0, "other"), [])

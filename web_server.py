@@ -8,7 +8,8 @@ import os
 from pathlib import Path
 import secrets
 import threading
-from urllib.parse import urlparse
+import time
+from urllib.parse import parse_qs, urlparse
 import webbrowser
 
 ROOT = Path(__file__).resolve().parent
@@ -32,11 +33,36 @@ def create_server(backend, port=0, token=None):
             if origin and origin != 'http://' + expected_host: return False
             return hmac.compare_digest(self.headers.get('Authorization', ''), 'Bearer ' + token)
 
+        def stream_events(self):
+            query = parse_qs(urlparse(self.path).query)
+            cursor = int(self.headers.get('Last-Event-ID') or query.get('since_seq', ['0'])[0])
+            if cursor < 0 or cursor >= 2**63:
+                return self.reply({'error': 'Invalid event cursor'}, 400)
+            state = backend.runtime.connector.state
+            self.send_response(200)
+            self.send_header('Content-Type', 'text/event-stream; charset=utf-8')
+            self.send_header('Cache-Control', 'no-cache')
+            self.end_headers()
+            try:
+                while True:
+                    events = state.events(cursor)
+                    for event in events:
+                        cursor = event['seq']
+                        self.wfile.write(f"id: {cursor}\nevent: {event['event']}\ndata: {json.dumps(event)}\n\n".encode())
+                    if not events:
+                        self.wfile.write(b': heartbeat\n\n')
+                    self.wfile.flush()
+                    time.sleep(1)
+            except (ConnectionError, OSError):
+                return
+
         def do_GET(self):
             path = urlparse(self.path).path
             if path.startswith('/api/'):
                 if not self.authorized(): return self.reply({'error': 'Unauthorized'}, 401)
                 try:
+                    if path == '/api/events' and getattr(backend, 'mode', None) == 'direct':
+                        return self.stream_events()
                     if path == '/api/state': return self.reply(backend.state())
                     if path.startswith('/api/jobs/'): return self.reply(backend.job(path.split('/')[-1]))
                     return self.reply({'error': 'Not found'}, 404)
@@ -58,6 +84,8 @@ def create_server(backend, port=0, token=None):
                 body = json.loads(self.rfile.read(count))
                 route = urlparse(self.path).path
                 if route == '/api/connect': result = backend.connect()
+                elif route == '/api/observe' and getattr(backend, 'mode', None) == 'direct':
+                    result = backend.observe(body.get('capture') is True)
                 elif route == '/api/new': result = backend.new(body.get('model'), body.get('agent'))
                 elif route == '/api/select': result = backend.select(body['session'])
                 elif route == '/api/refresh': result = backend.refresh()

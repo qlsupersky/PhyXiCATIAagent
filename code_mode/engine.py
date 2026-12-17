@@ -214,6 +214,9 @@ class Engine:
                 return {'server': server, 'tools': [entries[n] for n in names]}
             return {'server': server, 'tools': [{'name': t['name'], 'description': t.get('description', '')[:220]} for t in entries.values()]}
 
+    def worker_command(self, record):
+        return self.node, str(self.worker)
+
     async def run(self, record):
         folder = Path(record['evidence_directory'])
         process = None
@@ -230,7 +233,7 @@ class Engine:
                 # Node is trusted runtime; its environment is also minimized.
                 child_env = {k: v for k, v in os.environ.items() if k.upper() in ('SYSTEMROOT', 'WINDIR', 'TEMP', 'TMP')}
                 with open(folder / 'sandbox.stderr.log', 'wb') as errors:
-                    process = await asyncio.create_subprocess_exec(self.node, str(self.worker),
+                    process = await asyncio.create_subprocess_exec(*self.worker_command(record),
                         stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
                         stderr=errors, env=child_env, limit=9 * 1024 * 1024,
                         creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))

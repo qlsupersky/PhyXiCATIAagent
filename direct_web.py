@@ -28,7 +28,9 @@ if (__connector_gate !== 'IDLE') return {connector_gate_blocked: __connector_gat
 
 class PTCRuntime:
     def __init__(self, engine):
+        from conn_core import Connector
         self.engine = engine
+        self.connector = Connector(engine)
         self.loop = asyncio.new_event_loop()
         self.thread = threading.Thread(target=self.loop.run_forever, daemon=True)
         self.thread.start()
@@ -147,6 +149,17 @@ class DirectWeb:
             self.runtime.catalog('native-modeling',['modeling_status'])
             self.connected = True
             return self.state(True)
+
+    def observe(self, capture=False):
+        """Use the same Code Mode session as chat and serialize against submissions."""
+        with self.guard:
+            self._free()
+            conn = self.runtime.connector
+            snapshot = self.runtime.wait(conn.live())
+            if capture and snapshot["document_id"]:
+                image = self.runtime.wait(conn.capture(snapshot["document_id"]))
+                snapshot["jpeg"] = base64.b64encode(image).decode("ascii")
+            return snapshot
 
     def new(self, model=None, agent=None):
         with self.guard:

@@ -30,6 +30,7 @@ function setBusy(value) {
 function render(state) {
   direct = state.mode === 'direct';
   if(direct) {
+    $('cad-review').hidden = false;
     document.querySelector('.version').textContent = 'GLM 直连 · CATIA Code Mode';
     $('connect').textContent = '连接 CATIA';
     $('attach').textContent = '＋ 图片 / 文本';
@@ -123,4 +124,48 @@ async function poll(){
   }catch(error){if(busy)notice('连接暂时不可用，未重发请求。可稍后刷新原会话。',true);}
   finally{setTimeout(poll,900);}
 }
+async function observeModel(capture = false) {
+  if (!direct || busy || requestBusy) return;
+  await action(async () => {
+    const panel = $('model-facts');
+    panel.textContent = '正在读取活动文档…';
+    const image = $('model-image');
+    image.hidden = true;
+    try {
+      const state = await api('observe', {capture});
+      if (!state.document_id) {
+        panel.textContent = 'CATIA 中没有打开的文档';
+        return;
+      }
+      const doc = state.document;
+      const features = (doc.bodies || []).flatMap(body => body.features);
+      panel.replaceChildren(element('strong', doc.name), element('div', '快照 ' + state.revision));
+      if (doc.type === 'CATPart') {
+        panel.append(element('div', features.length + ' 个特征 · ' + (doc.parameters_count ?? '—') + ' 个参数'));
+        if (state.inertia.volume_mm3 != null) {
+          panel.append(element('div', '体积 ' + state.inertia.volume_mm3 + ' mm³'));
+        }
+        if (features.length) panel.append(element('div', features.slice(0, 20).join(' · ')));
+      }
+      for (const item of state.reviews) {
+        const label = item.kind === 'measurement' ? item.target + ' ' + item.actual + ' · ' + item.health :
+          item.text || item.axis + ' = ' + item.offset_mm + ' mm';
+        panel.append(element('div', item.id + ' · ' + label,
+          item.health === 'fail' || item.severity === 'error' ? 'review-error' : 'review-item'));
+      }
+      if (state.jpeg) {
+        image.src = 'data:image/jpeg;base64,' + state.jpeg;
+        image.hidden = false;
+      }
+    } catch (error) {
+      panel.textContent = error.message;
+      $('watch-model').checked = false;
+    }
+  });
+}
+$('observe').onclick = () => observeModel();
+$('capture').onclick = () => observeModel(true);
+setInterval(() => {
+  if ($('watch-model').checked && $('cad-review').open && !document.hidden) observeModel();
+}, 10000);
 poll();

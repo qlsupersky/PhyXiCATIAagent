@@ -1,5 +1,9 @@
 # PhyXiCATIAagent
 
+**[CATIA-Conn 独立连接器 · 安装、脚本示例与实测](code_mode/CATIA-CONN.md)**
+
+本分支提供 stdio MCP 服务、QuickJS 和可选的可信 Python 脚本运行方式。支持文档检查、分阶段修改、STEP 几何分析、截面图、测量公差与 WebUI 事件流。已有 Code Mode 环境可从 `python code_mode/conn_call.py health` 开始。
+
 **CATIA V5 自然语言原生建模插件 · OpenCode + MCP · 当前预发布版本 0.7.0**
 
 本分支新增 [GLM 直连 WebUI](WEBUI-DIRECT-GLM.md)。本地 Python 连接器直接调用模型 API，提交 JavaScript 到 CATIA Code Mode。
