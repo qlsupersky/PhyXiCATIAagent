@@ -72,7 +72,7 @@ def create_server(backend, port=0, token=None):
                     if path.startswith('/api/jobs/'): return self.reply(backend.job(path.split('/')[-1]))
                     return self.reply({'error': 'Not found'}, 404)
                 except (ValueError, KeyError) as error: return self.reply({'error': str(error)}, 400)
-            mapping = {'/': 'index.html', '/app.js': 'app.js', '/style.css': 'style.css'}
+            mapping = {'/': 'index.html', '/app.js': 'app.js', '/style.css': 'style.css', '/pmi.js': 'pmi.js'}
             if path not in mapping: return self.reply({'error': 'Not found'}, 404)
             raw = (ROOT / 'webui' / mapping[path]).read_bytes()
             self.send_response(200)
@@ -93,6 +93,10 @@ def create_server(backend, port=0, token=None):
                     result = backend.observe(body.get('capture') is True)
                 elif route == '/api/review' and getattr(backend, 'mode', None) == 'direct':
                     result = backend.review(body)
+                elif route == '/api/pmi' and getattr(backend, 'mode', None) == 'direct':
+                    result = backend.pmi(body)
+                elif route == '/api/radial' and getattr(backend, 'mode', None) == 'direct':
+                    result = backend.radial.enable(body.get("enabled") is True)
                 elif route == '/api/new': result = backend.new(body.get('model'), body.get('agent'))
                 elif route == '/api/select': result = backend.select(body['session'])
                 elif route == '/api/refresh': result = backend.refresh()

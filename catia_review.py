@@ -1,5 +1,6 @@
 """Optional CATIA-Conn native review actions. Run only inside the adapter's STA plan."""
 import math
+import catia_pmi
 
 
 def reject(message):
@@ -11,7 +12,7 @@ class NativeReview:
         self.connection = connection
 
     def get_tool_definitions(self):
-        return [{"name": "catia_review",
+        return [catia_pmi.definition(), {"name": "catia_review",
                  "description": ("Saved CATPart only. activate switches to the exact open path. "
                                  "geoset_visibility uses feature and visible. annotations reads counts. "
                                  "Read selection or clip. faces replaces selection with "
@@ -49,6 +50,8 @@ class NativeReview:
         doc = self.connection.app.ActiveDocument
         if not doc.Path or doc.FullName != args["document_id"] or not doc.Name.lower().endswith(".catpart"):
             return reject("Expected the exact active saved CATPart")
+        if name == "catia_pmi":
+            return catia_pmi.pmi(doc, args)
         if action == "activate":
             return {"ok": True, "path": doc.FullName}
         viewer = self.connection.app.ActiveWindow.ActiveViewer

@@ -105,6 +105,8 @@ class DirectWeb:
         self.active = self.session = self.worker = None
         self.connected = False
         self.cancel = threading.Event()
+        from catia_radial import Radial
+        self.radial = Radial(self)
         with self._db() as db:
             db.executescript("""
                 CREATE TABLE IF NOT EXISTS sessions(id TEXT PRIMARY KEY, created REAL);
@@ -139,6 +141,7 @@ class DirectWeb:
         with self.guard, self._db() as db:
             records = self._records(db)
             return {'mode':self.mode,'project':str(self.project),'session':self.session,'active':self.active,
+                    'radial_enabled': self.radial.enabled.is_set(),
                     'connected':self.connected,'catalog':{'models':[{'id':self.model.model,'providerID':'direct','name':self.model.model}],'agents':[]},
                     'mcp':[{'name':'CATIA Code Mode','status':{'status':'connected' if self.connected else 'pending'}}],
                     'messages':[m for row in records for m in row['messages']],
@@ -163,6 +166,21 @@ class DirectWeb:
                 image = self.runtime.wait(conn.capture(snapshot["document_id"]))
                 snapshot["jpeg"] = base64.b64encode(image).decode("ascii")
             return snapshot
+
+    def radial_document(self):
+        with self.guard:
+            self._free()
+            path = self.runtime.wait(self.runtime.connector.context())["document_id"]
+            if not path or not path.lower().endswith(".catpart"):
+                raise ConnectorError("请先激活已保存的 CATPart")
+            return path
+
+    def pmi(self, body):
+        with self.guard:
+            self._free()
+            options = {key: body[key] for key in ("token", "text", "x", "y", "kind", "labels", "semantic",
+                       "plane", "shapes", "offset", "limit", "tolerance") if key in body}
+            return self.runtime.wait(self.runtime.connector.pmi(body["document_id"], body["action"], **options))
 
     def review(self, body):
         with self.guard:
@@ -261,6 +279,9 @@ class DirectWeb:
 
     def _work(self, record, history, parts):
         review_hint = (
+            "Use catia_pmi for native selected geometry: read selection, then pass its exact token to "
+            "measure, note, datum, diameter, radius or distance. list reads native PMI. "
+            "The sketch action draws a custom editable sketch in mm. Consult the catalog first. "
             "For native visual review, check catia_review in the catia-v5 catalog. "
             "Use only exact labels from faces (paged, clears selection) or selection, "
             "guard document_id, and never guess an ordinal. Distinguish STEP and native faces. "
@@ -354,6 +375,7 @@ class DirectWeb:
 
     def close(self):
         self.cancel.set()
+        self.radial.close()
         if self.worker is not None:
             self.worker.join()
         self.runtime.close()

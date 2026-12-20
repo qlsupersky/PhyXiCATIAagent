@@ -56,6 +56,8 @@ class ConnectorEngine(Engine):
                 continue
             if tool == "catia_review" and intent["arguments"]["action"] in ("selection", "faces", "clip", "annotations"):
                 continue
+            if tool == "catia_pmi" and intent["arguments"]["action"] in ("selection", "measure", "list", "browse"):
+                continue
             state = State(self.root)
             with state.transaction() as db:
                 state.emit(db, "", "cad_activity", {"request_id": record["request_id"],
@@ -239,6 +241,24 @@ await v5.catia_export({format:'step', file_path:""" + canonical(str(step)) + "})
         result = {"before": before, "after": after, **report}
         with self.state.transaction() as db:
             self.state.emit(db, doc, "face_lineage", result)
+        return result
+
+    async def pmi(self, doc, action, **kwargs):
+        local = action == "comment"
+        args = ({"document_id": doc, "action": "selection"} if local else
+                {**kwargs, "document_id": doc, "action": action})
+        record = await self.probe(guarded(doc, "await v5.catia_pmi(" + canonical(args) + ");"))
+        result = unpack(record, "catia_pmi")
+        if local:
+            text = kwargs.get("text", "").strip()
+            if not text or len(text) > 240 or not result["count"] or result["token"] != kwargs.get("token"):
+                raise ValueError("Select matching objects and enter 1–240 characters")
+            self.state.item(doc, "comment-" + uuid.uuid4().hex, "annotation", {
+                "text": text, "target": result["token"], "anchors": result["items"]})
+        if local or action in ("selection", "pick"):
+            with self.state.transaction() as db:
+                notes = [json.loads(row[0]) for row in db.execute("SELECT data FROM items WHERE doc=?", (doc,))]
+            result["comments"] = [note for note in notes if note.get("anchors") == result["items"]]
         return result
 
     async def review(self, doc, action, **kwargs):

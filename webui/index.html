@@ -31,6 +31,9 @@
 <section class="inspector">
   <details id="cad-review" hidden>
     <summary>CATIA 模型检查</summary>
+    <div class="control-row"><button id="open-pmi" class="primary">批注与 PMI</button><button id="open-draw">自定义草图</button></div>
+    <label><input type="checkbox" id="radial"> 启用 CATIA 快捷菜单</label>
+    <div class="small">按住 Alt + Q 或 Alt + 鼠标中键，滑向操作后松开。Esc 取消。</div>
     <div class="control-row"><button id="observe">读取模型</button><button id="capture">查看截图</button></div>
     <label><input type="checkbox" id="watch-model"> 跟随模型变化 · 每 30 秒复核</label>
     <div id="watch-status" class="small"></div>
@@ -68,5 +71,61 @@ steps:
 SUCCEEDED 表示步骤正常返回；
 显式检查通过才表示该项核验通过。</pre></details>
 </section>
+<dialog id="pmi-dialog" aria-labelledby="pmi-title">
+  <header><div><div class="eyebrow">CATIA V5 · FT&amp;A</div><h2 id="pmi-title">批注与 PMI</h2></div><button id="pmi-close">关闭 ×</button></header>
+  <div id="pmi-path"></div>
+  <section id="pmi-work">
+    <div>
+      <h3>01　选择几何对象</h3>
+      <p>在 CATIA 点选对象，按 Ctrl 可多选。返回后读取选择集。</p>
+      <button class="primary" id="pmi-read">读取 CATIA 选择</button>
+      <div id="pmi-picked" class="status-card">尚未选择</div>
+      <details><summary>按几何类型查找 · 会替换当前选择</summary>
+        <div class="control-row"><select id="pmi-kind" aria-label="几何类型">
+          <option value="face">主实体面</option><option value="edge">边</option><option value="vertex">顶点</option>
+          <option value="feature">实体特征</option><option value="sketch">草图</option><option value="construction">几何集对象</option>
+        </select><button id="pmi-browse">列举</button></div>
+        <select id="pmi-objects" multiple size="4" aria-label="选择对象"></select>
+        <div class="control-row"><button id="pmi-prev">上一页</button><button id="pmi-next">下一页</button><button id="pmi-pick">选中并高亮</button></div>
+      </details>
+      <div id="pmi-comments"></div>
+    </div>
+    <div>
+      <h3>02　选择标注方式</h3>
+      <div class="control-row"><button data-tab="note">批注</button><button data-tab="datum">基准</button><button data-tab="dimension">尺寸</button></div>
+      <div id="pmi-note">
+        <textarea id="pmi-text" maxlength="240" aria-label="批注内容" placeholder="输入批注内容，按 Enter 提交原生批注"></textarea>
+        <p>本地批注随选择集保存。三维批注直接写入零件，整张草图等不支持的对象请用本地批注。</p>
+      </div>
+      <div id="pmi-datum" hidden><label>基准代号<input id="pmi-letter" value="A" maxlength="3"></label></div>
+      <div id="pmi-dimension" hidden>
+        <select id="pmi-dim" aria-label="尺寸类型"><option value="diameter">直径 · 圆或圆柱</option><option value="radius">半径 · 圆或圆柱</option><option value="distance">距离 · 两个对象</option></select>
+        <label>对称公差 ± mm<input id="pmi-tol" type="number" min="0" step=".01" placeholder="留空不设置"></label>
+        <label><input type="checkbox" id="pmi-semantic"> 使用语义尺寸</label>
+      </div>
+      <div class="control-row"><label>标注 X<input id="pmi-x" type="number" placeholder="自动"></label><label>标注 Y<input id="pmi-y" type="number" placeholder="自动"></label></div>
+      <div class="control-row"><button id="pmi-local">保存本地批注</button><button id="pmi-measure" hidden>仅测量</button><button id="pmi-apply" class="primary">写入三维批注</button></div>
+      <p>写入前自动复查选择。修改后请在 CATIA 保存。</p>
+    </div>
+  </section>
+  <section id="draw-work" hidden>
+    <div><h3>01　拖动绘制 · 1 格 10 mm</h3>
+      <canvas width="400" height="300" id="draw-pad"></canvas>
+      <div class="control-row"><button id="draw-undo">撤销</button><button id="draw-clear">清空</button><span id="draw-count"></span></div>
+    </div>
+    <div><h3>02　精确输入 · mm</h3>
+      <div class="control-row"><select id="draw-plane" aria-label="草图平面"><option>XY</option><option>YZ</option><option>ZX</option></select>
+      <select id="draw-kind" aria-label="绘制图形"><option value="rect">矩形</option><option value="circle">圆</option><option value="line">线段</option><option value="point">点</option></select></div>
+      <p id="draw-help"></p>
+      <input id="draw-coords" aria-label="绘制坐标" placeholder="-60,-35,60,35"><button id="draw-add">添加图形</button>
+      <div id="draw-list"></div>
+      <button class="primary" id="draw-save">写入新草图</button>
+      <p>写入主实体下的独立可编辑草图，不自动拉伸或保存。</p>
+    </div>
+  </section>
+  <div class="control-row"><button id="pmi-list">读取原生标注</button><div id="pmi-result" role="status"></div></div>
+  <div id="pmi-records"></div>
+</dialog>
 <script src="/app.js"></script>
+<script src="/pmi.js"></script>
 </body></html>

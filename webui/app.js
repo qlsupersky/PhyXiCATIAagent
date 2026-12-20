@@ -31,6 +31,7 @@ function render(state) {
   direct = state.mode === 'direct';
   if(direct) {
     $('cad-review').hidden = false;
+    if (!$('radial').disabled) $('radial').checked = !!state.radial_enabled;
     document.querySelector('.version').textContent = 'GLM 直连 · CATIA Code Mode';
     $('connect').textContent = '连接 CATIA';
     $('attach').textContent = '＋ 图片 / 文本';
@@ -286,7 +287,7 @@ $('watch-model').onchange=()=>{
 };
 setInterval(()=>{pendingWatch=true;},30000);
 setInterval(()=>{
-  if(!pendingWatch || busy || requestBusy || !$('watch-model').checked ||
+  if(!pendingWatch || busy || requestBusy || $('pmi-dialog').open || !$('watch-model').checked ||
     !$('cad-review').open || document.hidden) return;
   pendingWatch=false;
   observeModel(!$('model-image').hidden);

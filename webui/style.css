@@ -12,6 +12,25 @@
 #tint {width:44px; padding:1px; cursor:pointer}
 #note {border:1px solid #cdd9df; padding:8px; border-radius:6px; font:inherit}
 #depth {accent-color:#137c70}
+#pmi-dialog {width:min(900px,95vw);max-height:94vh;overflow:auto;border:0;border-radius:18px;padding:25px;color:#183646;box-shadow:0 16px 70px #16334036}
+#pmi-dialog::backdrop {background:#14344254}
+#pmi-dialog h2 {margin:6px 0}
+#pmi-dialog h3 {margin:0 0 12px;font-size:15px}
+#pmi-dialog p,#pmi-path {color:#537180;font-size:12px;line-height:1.65;overflow-wrap:anywhere}
+#pmi-work,#draw-work {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:19px 0}
+#pmi-work>div,#draw-work>div {background:#f6f9fa;border-radius:12px;padding:16px;min-width:0}
+#pmi-dialog textarea,#pmi-dialog input:not([type=checkbox]) {font:inherit;padding:9px;width:100%;border-radius:7px;border:1px solid #cfdee2;margin:8px 0;min-width:0}
+#pmi-dialog label {margin-top:10px;font-size:12px;color:#415e70;min-width:0}
+#pmi-dialog .control-row {align-items:center}
+#pmi-dialog button {white-space:nowrap;font-size:12px}
+#pmi-picked {max-height:110px;overflow:auto;margin-top:12px}
+#pmi-picked div {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#pmi-result,#pmi-records,#draw-count {font-size:12px;line-height:1.65;color:#13685f;overflow-wrap:anywhere}
+#pmi-result.bad {color:#a43e35}
+#pmi-records,#draw-list {max-height:125px;overflow:auto;margin:12px 0;font-size:12px}
+#pmi-records div {padding:5px 0;border-bottom:1px solid #edf2f4}
+#draw-pad {width:100%;background:white;touch-action:none;cursor:crosshair;outline:1px solid #dbe7ea}
+@media(max-width:760px){#pmi-work,#draw-work {grid-template-columns:1fr}}
 #watch-status, #review-status {font-size:12px; color:#146b62; overflow-wrap:anywhere; margin:5px 0}
 .review-item, .review-error {padding: 5px 8px; margin-top: 4px; border-left: 3px solid #137c70; background: #f1f7f6}
 .review-error {background: #fff1ee; border-color: #ae372b; color: #91261c}

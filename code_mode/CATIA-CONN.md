@@ -58,11 +58,12 @@ python code_mode/conn_call.py operation_script_exec --trusted-python --request-i
 
 程序参数和包装代码共用 64 KiB 上限。最终返回值不超过 8192 字节，最多 100 次后端调用。Python 标准输出保留前 1024 个字符。单次工作进程应在约 10 秒内发起下一次 MCP 请求或返回，CAD 等待另计。运行中用 operation_status 及原 operation_id 查询进度。重复的同编号同内容请求返回记录，变更内容需新编号。状态不明时核对原执行结果，已经完成的 CAD 步骤可能保留。
 
-## 23 项工具
+## 24 项工具
 
 | 工具 | 用途 |
 |---|---|
-| health、ptc_catalog | 检查 2 个后端。本机使用交互适配器时发现 102 项 catia-v5 和 3 项 native-modeling 工具 |
+| health、ptc_catalog | 检查 2 个后端。本机使用交互适配器时发现 103 项 catia-v5 和 3 项 native-modeling 工具 |
+| native_pmi | [选中对象批注、原生尺寸与基准、PMI 读回、快捷菜单及自定义草图](PMI.md) |
 | native_faces、pin_face、locate_face | 分页读取主实体原生面，验证并保存标签，再按文档和标签精确查找并高亮 |
 | trace_face | 对比同一路径的两次 live_brep 快照，测量原有面的重合、分裂或合并区域 |
 | operation_script_exec、operation_status | 运行脚本、轮询状态、获取执行反馈 |
@@ -132,7 +133,7 @@ python code_mode/conn_call.py operation_script_exec --trusted-python --request-i
 | C# Add-in 主线程、命名管道、独立 Python worker | stdio MCP、独立 Python 或 QuickJS 工作进程、持久化 Code Mode 代理与两套本机后端，沿用共享执行门 |
 | 几何语义选择、持久实体引用 | STEP 面筛选、原生选择集、精确标签复查及公共面积追踪。缺少任意拓扑重建后的语义重绑定 |
 | Stage Ledger | 版本核对、路径断言、重复阶段去重、状态查询。跨阶段命名输出依赖和任意回滚仍有缺口 |
-| Live Twin、原生 FT&A、WebView2 | WebUI 事件刷新、原生文字、染色、高亮、裁剪与独立检查记录。原生语义公差、窗口内三轴操纵器、圆盘菜单和完整文档事件仍有缺口 |
+| Live Twin、原生 FT&A、WebView2 | WebUI 事件刷新、原生文字、基准、尺寸及对称公差、四向菜单、染色、高亮、裁剪与独立检查记录。完整 GD&T、窗口内三轴操纵器和完整文档事件仍有缺口 |
 | SW 运动研究、专用特征和脚本重建 | 工程图、装配、参数和 GSD 通过原有工具调用。SW 运动研究和任意模型反推建模程序未移植 |
 
 2026 年 12 月 18 日在 CATIA V5 中通过 stdio 测试。Python 创建外径 72、内径 18、高度 12 mm 的圆环。CATIA 读回 45,804.4209 mm³，独立 STEP 检查得到 1 个有效实体、6 个面和 12 条边。Z=6 mm 截面成功返回 PNG。阶段修改将高度调到 15 mm，另存重开得到 57,255.5261 mm³。确认了重复请求去重、旧版本拒绝、参数历史以及原体积检查转为超差。该测试使用明确编写的脚本，未评测模型自主推理或全部后端工具。

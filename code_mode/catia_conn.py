@@ -136,6 +136,15 @@ def server(conn):
         return await conn.trace_face(document_id, before, after, face_id)
 
     @mcp.tool()
+    async def native_pmi(document_id: str, action: Literal["selection", "comment", "note", "datum",
+                         "diameter", "radius", "distance", "measure", "list", "pick", "browse", "sketch"],
+                         options: dict | None = None) -> dict:
+        """Read selection first. Supply its token in options for local comment, native note, datum,
+        diameter, radius, distance or measure. list reads FT&A. browse/pick replace selection.
+        sketch writes planar geometry. Inspect catia_pmi schema for options. No automatic save."""
+        return await conn.pmi(document_id, action, **(options or {}))
+
+    @mcp.tool()
     async def native_faces(document_id: str, offset: int = 0, limit: int = 20) -> dict:
         """Enumerate current main-body CATIA face labels. Replaces and clears current selection."""
         return await conn.review(document_id, "faces", offset=offset, limit=limit)
