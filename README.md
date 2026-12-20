@@ -4,7 +4,7 @@
 
 **[CATIA-Conn 独立连接器 · 安装、脚本示例与实测](code_mode/CATIA-CONN.md)**
 
-**[批注、原生 PMI、快捷菜单与自定义草图](code_mode/PMI.md)**　直连 WebUI 展开“CATIA 模型检查”。可将文字关联到选择集、写入基准和尺寸、定义对称公差，或在画布中绘制新草图。支持选配 Alt+Q 和 Alt+中键四向菜单。
+**[批注、原生 PMI、快捷菜单与自定义草图](code_mode/PMI.md)**　直连 WebUI 展开“CATIA 模型检查”。可将文字关联到选择集、写入基准和尺寸、定义对称公差，或在画布中绘制新草图。[独立启动快捷菜单](launch-shortcuts.cmd)，无需模型或浏览器。短按 Alt+Q 后按方向键和 Enter，也可按住 Alt+Q 或 Alt+中键滑动。
 
 本分支提供 stdio MCP、QuickJS 及可选的可信 Python 运行方式。直连 WebUI 支持原生面高亮、着色、三维文字标注、视口裁剪和事件刷新。连接器可保存原生面引用，并对比 STEP 快照的面分裂与合并。已有 Code Mode 环境可从 `python code_mode/conn_call.py health` 开始。另见[轮毂、顶盖及翼子板示例和验证范围](code_mode/CATIA-CONN.md#汽车零件验证)。
 

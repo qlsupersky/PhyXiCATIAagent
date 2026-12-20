@@ -31,7 +31,10 @@ function render(state) {
   direct = state.mode === 'direct';
   if(direct) {
     $('cad-review').hidden = false;
-    if (!$('radial').disabled) $('radial').checked = !!state.radial_enabled;
+    if (!$('radial').disabled) {
+      $('radial').checked = !!state.radial_enabled;
+      $('radial-status').textContent = state.radial_status || '';
+    }
     document.querySelector('.version').textContent = 'GLM 直连 · CATIA Code Mode';
     $('connect').textContent = '连接 CATIA';
     $('attach').textContent = '＋ 图片 / 文本';

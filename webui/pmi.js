@@ -147,9 +147,11 @@
   $('radial').onchange=async()=>{
     const box=$('radial');box.disabled=true;
     try{
-      box.checked=(await api('radial',{enabled:box.checked})).enabled;
+      const state=await api('radial',{enabled:box.checked});
+      box.checked=state.enabled;
+      $('radial-status').textContent=state.detail;
       notice(box.checked?'CATIA 快捷菜单已开启。关闭此页前可取消勾选。':'CATIA 快捷菜单已关闭');
-    }catch(e){box.checked=false;notice(e.message,true);}
+    }catch(e){box.checked=false;$('radial-status').textContent=e.message;notice(e.message,true);}
     finally{box.disabled=false;}
   };
   function paint(preview){

@@ -5,7 +5,7 @@ from unittest.mock import MagicMock, patch
 
 from jsonschema import validate, ValidationError
 import catia_pmi as pmi
-from catia_radial import gesture, sector
+from catia_radial import DIRECTIONS, gesture, sector, release_action, is_frame
 from catia_review import NativeReview
 
 
@@ -85,6 +85,18 @@ class PMITest(unittest.TestCase):
         with self.assertRaises(ValueError):
             pmi.sketch(self.doc.Part, {"shapes":[{"type":"point","points":[1,2]}]})
         item.CloseEdition.assert_called_once()
+
+    def test_quick_press_and_hold(self):
+        self.assertTrue(is_frame("CATDlgDocument [ l_CATDlgMfcDocumentMDI ..."))
+        self.assertFalse(is_frame("Notepad"))
+        self.assertEqual(list(DIRECTIONS.values()), ["note", "datum", "dimension", "section"])
+        self.assertEqual(release_action("key", None, .12), "keyboard")
+        self.assertIsNone(release_action("mouse", None, .12))
+        self.assertIsNone(release_action("key", None, .7))
+        for duration in (.1, .6):
+            for trigger in ("key", "mouse"):
+                for target in DIRECTIONS.values():
+                    self.assertEqual(release_action(trigger, target, duration), target)
 
     def test_radial(self):
         self.assertEqual(gesture(True, True, False), "key")

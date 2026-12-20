@@ -141,7 +141,7 @@ class DirectWeb:
         with self.guard, self._db() as db:
             records = self._records(db)
             return {'mode':self.mode,'project':str(self.project),'session':self.session,'active':self.active,
-                    'radial_enabled': self.radial.enabled.is_set(),
+                    'radial_enabled': self.radial.enabled.is_set(), 'radial_status': self.radial.detail,
                     'connected':self.connected,'catalog':{'models':[{'id':self.model.model,'providerID':'direct','name':self.model.model}],'agents':[]},
                     'mcp':[{'name':'CATIA Code Mode','status':{'status':'connected' if self.connected else 'pending'}}],
                     'messages':[m for row in records for m in row['messages']],
@@ -383,7 +383,7 @@ class DirectWeb:
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--project', type=Path, required=True)
+    parser.add_argument('--project', type=Path)
     parser.add_argument('--backends', type=Path, required=True)
     parser.add_argument('--node', type=Path, required=True)
     parser.add_argument('--worker', type=Path, help='Path to an installed Code Mode runtime worker.mjs')
@@ -393,17 +393,37 @@ def main():
     parser.add_argument('--port',type=int,default=0)
     parser.add_argument('--no-browser',action='store_true')
     parser.add_argument('--descriptor-stdout',action='store_true')
+    parser.add_argument('--shortcuts-only', action='store_true', help='Run CATIA shortcuts without GLM or a web server')
+    parser.add_argument('--radial', action='store_true', help='Enable CATIA shortcuts when WebUI starts')
     args = parser.parse_args()
-    base,key = credentials(args.ccswitch_provider)
-    protocol = args.protocol or ('responses' if urlsplit(base).hostname=='www.micuapi.ai' else 'chat')
-    model = GLM(base,key,args.model,protocol)
+    if not args.shortcuts_only and not args.project:
+        parser.error('--project is required for WebUI')
+    model = None
+    if not args.shortcuts_only:
+        base,key = credentials(args.ccswitch_provider)
+        protocol = args.protocol or ('responses' if urlsplit(base).hostname=='www.micuapi.ai' else 'chat')
+        model = GLM(base,key,args.model,protocol)
     sys.path.insert(0,str(Path(__file__).parent/'code_mode'))
     from engine import load_config
     from conn_core import ConnectorEngine, interactive_config
     config = interactive_config(load_config(args.backends))
     engine = ConnectorEngine(config['catia-v5']['env']['PHYXI_NATIVE_WORKSPACE'],config,args.node,worker=args.worker)
-    backend = DirectWeb(args.project,model,PTCRuntime(engine))
+    project = args.project or engine.root.parent / 'shortcut-controller'
+    backend = DirectWeb(project,model,PTCRuntime(engine))
     try:
+        if args.shortcuts_only or args.radial:
+            backend.radial.standalone = args.shortcuts_only
+            try:
+                backend.radial.enable(True)
+            except Exception as exc:
+                if args.shortcuts_only:
+                    from tkinter import messagebox
+                    messagebox.showinfo('CATIA 快捷菜单', backend.radial.error or str(exc))
+                    return
+                print(backend.radial.detail, flush=True)
+            if args.shortcuts_only:
+                backend.radial.thread.join()
+                return
         web,token = create_server(backend,args.port)
         with web:
             url = f'http://127.0.0.1:{web.server_port}'
