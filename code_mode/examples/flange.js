@@ -1,5 +1,5 @@
 // Run once with a fresh outer request ID. This is an async-function body.
-const gate = await tools.native_modeling.modeling_status({});
+const gate = await tools.catia_v5.modeling_status({});
 assert(gate.data.gate.status === 'IDLE', 'Shared CATIA gate is busy');
 await tools.catia_v5.catia_connect({});
 const docs = await tools.catia_v5.catia_list_documents({});
@@ -31,7 +31,7 @@ code.push('hs.CloseEdition','Set cut=part.ShapeFactory.AddNewPocket(hs,24)',
 'bore.IsSymmetric=True','part.Update','End Sub');
 const expected=w*h*t+Math.PI*bossR**2*(bossH-t)
  -holes.reduce((sum,p)=>sum+Math.PI*p.r**2*t,0)-Math.PI*boreR**2*bossH;
-const result=await tools.native_modeling.modeling_execute({
+const result=await tools.catia_v5.modeling_execute({
 request_id:'ptc-six-hole-flange-20261107-01',
 requirement:'Create an editable80x50x8mm plate, central R12 boss total height12mm, six D6 bolt through holes and D10 central bore. Preserve existing documents.',
 macro_ascii:code.join('\n')+'\n',
@@ -40,7 +40,7 @@ checks:{features:[{name:'BasePad',depth_mm:t,symmetric:false},
 {name:'SixBoltHoles',depth_mm:24,symmetric:true},
 {name:'CenterBore',depth_mm:24,symmetric:true}],sketch_count:4,volume_mm3:expected},
 summary:'Code Mode generated native demonstration flange with loop and geometry checks.'});
-const finalGate=await tools.native_modeling.modeling_status({});
+const finalGate=await tools.catia_v5.modeling_status({});
 assert(finalGate.data.gate.status==='IDLE');
 assert(result.data.final.passed && result.data.reopened_readback.passed,'Native readback failed');
 const verified=result.data.reopened_readback;

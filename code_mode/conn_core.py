@@ -14,7 +14,7 @@ from engine import Engine, project
 
 PYTHON = "# catia-conn trusted python v1\n"
 START = """
-const gate = (await tools.native_modeling.modeling_status({})).data.gate.status;
+const gate = (await tools.catia_v5.modeling_status({})).data.gate.status;
 assert(gate === 'IDLE', 'CATIA gate: ' + gate);
 const v5 = tools.catia_v5;
 await v5.catia_connect({});
@@ -106,7 +106,7 @@ class Connector:
 
     async def health(self):
         names = {}
-        for server in ("catia-v5", "native-modeling"):
+        for server in ("catia-v5",):
             names[server] = len((await self.engine.catalog(server, []))["tools"])
         return {"backends": names, "trusted_python": getattr(self.engine, "trusted_python", False),
                 "workspace": str(self.engine.root), "cad_probe": "use context to check the active CATIA instance"}

@@ -15,6 +15,8 @@ class Cad:
         self.methods = {}
         for table in spec["tools"].values():
             for name in table["names"]:
+                if name.removeprefix("catia_") in self.methods:
+                    raise ValueError("Duplicate Python method: " + name)
                 self.methods[name.removeprefix("catia_")] = (table["server"], name)
 
     def __getattr__(self, name):
@@ -24,7 +26,7 @@ class Cad:
 
         def call(**arguments):
             self.sequence += 1
-            if tool in ("catia_plan_run", "modeling_execute"):
+            if tool == "catia_plan_run" or (tool == "modeling_execute" and "job_id" not in arguments):
                 arguments.setdefault("request_id", f"{self.request_id}-{self.sequence}")
             message = {"type": "call", "id": self.sequence, "server": server,
                        "tool": tool, "arguments": arguments}

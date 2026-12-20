@@ -39,7 +39,7 @@ profile('BoltHoles',180,true,()=>{for(let i=0;i<5;i++)circle(7,...polar(58,2*pi*
 profile('Bore',180,true,()=>circle(33));
 lines.push('End Sub');
 const volume=pi*((220**2-208**2)*145+208**2*20+86**2*45-(33**2+5*7**2)*65)-removed*20;
-const job=(await tools.native_modeling.modeling_execute({request_id:connectorRequestId+'-wheel',
+const job=(await tools.catia_v5.modeling_execute({request_id:connectorRequestId+'-wheel',
   requirement:'Create an editable wheel with '+count+' windows, five bolt holes and center bore.',
   macro_ascii:lines.join('\n')+'\n',checks:{features,sketch_count:features.length,volume_mm3:volume},
   summary:'Wheel with swept polygon windows and analytical volume check.'})).data;

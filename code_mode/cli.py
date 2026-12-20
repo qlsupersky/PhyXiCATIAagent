@@ -36,7 +36,7 @@ if __name__ == '__main__':
     status = actions.add_parser('status')
     status.add_argument('--request-id', required=True)
     catalog = actions.add_parser('catalog')
-    catalog.add_argument('--server', choices=['catia-v5', 'native-modeling'], required=True)
+    catalog.add_argument('--server', choices=['catia-v5'], default='catia-v5')
     catalog.add_argument('--names', nargs='*', default=[])
     args = parser.parse_args()
     if not args.backends or not args.node:

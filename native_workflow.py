@@ -149,12 +149,12 @@ class NativeWorkflow:
         if self.service.snapshot()['status'] != 'IDLE' or self.service.job(job)['state'] != 'APPROVED':
             raise RuntimeError('执行状态不允许新派发；请核对任务记录')
         # A dedicated discovery turn validates the actual namespace/schema. It never dispatches CAD.
-        discovery = self.runtime.prompt('仅发现工具，不执行任何CAD工具：在execute中运行同步 return search({query:"modeling_run",limit:10});。报告准确工具路径与schema。不可猜路径，不重试，不调用modeling_run。',
+        discovery = self.runtime.prompt('仅发现工具，不执行任何CAD工具：在execute中运行同步 return search({query:"modeling_execute",limit:10});。报告准确工具路径与schema。不可猜路径，不重试，不调用任何建模工具。',
                                         self.fresh('discovery'), cancel, timeout=120)
         if any(call.get('tool') != 'search' for call in tool_calls(discovery['messages'])):
             raise RuntimeError('工具发现阶段异常调用了MCP；停止并核对任务证据')
         # Confirm discovery from actual execute output, not assistant's claim.
-        found = False
+        paths = set()
         for row in discovery['messages']:
             for part in row.get('content', []):
                 if part.get('type') == 'tool' and part.get('name') == 'execute' and part.get('state', {}).get('status') == 'completed':
@@ -165,11 +165,14 @@ class NativeWorkflow:
                             output = json.loads(content.get('text', ''))
                         except ValueError:
                             continue
-                        if any(item.get('path') == 'tools["native-modeling"].modeling_run' for item in output.get('items', [])):
-                            found = True
-        if not found:
+                        paths.update(item.get('path') for item in output.get('items', []))
+        target = 'tools["catia-v5"].modeling_execute'
+        legacy = 'tools["native-modeling"].modeling_run'
+        if target not in paths and (legacy in paths or 'tools["native-modeling"].modeling_execute' in paths):
+            target = legacy
+        elif target not in paths:
             raise RuntimeError('OpenCode工具目录尚未就绪；没有提交执行请求。请检查引擎后重新点击执行（只会重做发现）。')
-        code = 'return await tools["native-modeling"].modeling_run(' + json.dumps({'job_id': job,
+        code = 'return await ' + target + '(' + json.dumps({'job_id': job,
             'macro_ascii': (folder / 'REVIEWED.CATScript').read_bytes().decode('ascii')}, ensure_ascii=True) + ');'
         # Exclusive creation prevents duplicate dispatch from another panel/thread.
         self.service.reserve(job)
@@ -195,7 +198,7 @@ class NativeWorkflow:
     def audit_calls(self, job, rows, session, message_folder):
         folder = self.service.folder(job)
         calls = tool_calls(rows)
-        binding = len(calls) == 1 and calls[0].get('tool') == 'native-modeling.modeling_run' and calls[0].get('status') == 'completed'
+        binding = len(calls) == 1 and calls[0].get('tool') in ('catia-v5.modeling_execute', 'native-modeling.modeling_run') and calls[0].get('status') == 'completed'
         if binding:
             binding = calls[0].get('input', {}) == {'job_id': job, 'macro_ascii': (folder / 'REVIEWED.CATScript').read_bytes().decode('ascii')}
         audit = {'model_MCP_call_verified': binding, 'actual_MCP_calls': len(calls),

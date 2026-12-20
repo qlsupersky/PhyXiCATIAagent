@@ -61,7 +61,7 @@ foreach ($folder in @('bin','bridge','samples')) {
 foreach ($name in @('native_contract.py','native_gate.py','native_service.py','native_mcp.py','native_runtime.py','native_workflow.py','native_panel.py','native_images.py','native_examples.py','opencode_link.py','opencode_panel.py','OPENCODE-LINK.md','NATIVE-MODELING.md','AUTOMATIC-EXECUTION.md')) {
     Copy-Item -LiteralPath (Join-Path $source $name) -Destination (Join-Path $InstallDir $name) -Force
 }
-foreach ($name in @('plan_engine.py','catia_adapter.py','web_backend.py','web_server.py','launch_ui.py','install-desktop.ps1','WEBUI-070.md')) {
+foreach ($name in @('plan_engine.py','catia_adapter.py','catia_review.py','catia_pmi.py','web_backend.py','web_server.py','launch_ui.py','install-desktop.ps1','WEBUI-070.md')) {
     Copy-Item -LiteralPath (Join-Path $source $name) -Destination (Join-Path $InstallDir $name) -Force
 }
 foreach ($folder in @('webui','desktop')) {

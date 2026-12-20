@@ -41,6 +41,8 @@ def read_selected(path):
     servers = servers.get('servers', servers)
     selected = {}
     for name in NAMES:
+        if name == 'native-modeling' and name not in servers:
+            continue
         if name not in servers:
             raise ValueError('Missing selected server: ' + name)
         item = servers[name]
@@ -73,6 +75,8 @@ def read_selected(path):
             # Codex may time out first; a timeout never proves CAD completed.
             'tool_timeout_sec': 7200.0,
         }
+    if len(selected) == 1:
+        return selected
     if selected[NAMES[0]]['env']['PHYXI_NATIVE_GATE'] != selected[NAMES[1]]['env']['PHYXI_NATIVE_GATE']:
         raise ValueError('Both servers must use the same shared CATIA gate')
     if selected[NAMES[0]]['env']['PHYXI_NATIVE_WORKSPACE'] != selected[NAMES[1]]['env']['PHYXI_NATIVE_WORKSPACE']:
@@ -86,6 +90,8 @@ def migrate(source, config, apply=False):
     before = config.read_bytes() if config.exists() else b''
     doc = tomlkit.parse(before.decode('utf-8-sig'))
     old = tomllib.loads(before.decode('utf-8-sig')).get('mcp_servers', {})
+    if 'native-modeling' not in selected and 'native-modeling' in old:
+        selected['native-modeling'] = {**old['native-modeling'], 'enabled': False}
     changes = {n: v for n, v in selected.items() if old.get(n) != v}
     result = {'mode': 'apply' if apply else 'dry-run', 'changed_servers': list(changes),
               'config': str(config), 'model_configuration_changed': False}

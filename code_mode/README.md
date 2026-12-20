@@ -8,7 +8,7 @@ Codex 生成 JavaScript
 QuickJS WebAssembly（编排程序）
         ↕ Promise 暂停/恢复；仅 JSON 跨边界
 Python broker（schema 校验、日志、去重）
-        ↓ MCP client → 原有两套 MCP → 共享执行门 → CATIA
+        ↓ MCP client → catia-v5 → 共享执行门 → CATIA
         ↑ 完整结果在本地；代码只 return 精炼结果给模型
 ```
 
@@ -18,29 +18,29 @@ Python broker（schema 校验、日志、去重）
 
 执行默认最多异步等待20秒，可设wait_ms=0立即返回；仍只暴露三个工具。新增纯计算`cad.near(actual,expected,{abs,rel})`，以max(abs, rel×max(|actual|,|expected|))比较有限数值，返回passed/delta/limit。abs与rel均须显式指定，容差和单位按原设计要求确定；helper不等于几何验收。嵌套业务失败及已观察的面/边枚举失败文本会阻止后续派发并保留诊断。
 
-生产WebUI仍为0.7.0/OpenCode，独立扩展更新不改变其模型、凭据或工作流。冷启动仍需启动两套后端，持久连接也不是跨调用原子锁；完整草图操作优先合并在单个plan。
+生产WebUI仍为0.7.0/OpenCode，独立扩展更新不改变其模型、凭据或工作流。冷启动仅启动 catia-v5 后端，持久连接也不是跨调用原子锁；完整草图操作优先合并在单个plan。
 
 ## 两种使用入口
 
-**MCP facade** 只暴露三个工具：`ptc_catalog(server,names)` 查找内层工具、`ptc_execute(request_id,code,wait_ms=20000)` 一次提交程序、`ptc_status(request_id)` 查询进度/最终结果。已有的104个业务工具不再作为模型逐步调用的接口暴露。外层程序提交仍可走 MCP 协议，这是代码执行入口，不代表底层取消了 MCP 请求。
+**MCP facade** 只暴露三个工具：`ptc_catalog(server,names)` 查找内层工具、`ptc_execute(request_id,code,wait_ms=20000)` 一次提交程序、`ptc_status(request_id)` 查询进度/最终结果。底层业务工具不再作为模型逐步调用的接口暴露。外层程序提交仍可走 MCP 协议，这是代码执行入口，不代表底层取消了 MCP 请求。
 
 **CLI 直接运行代码文件** 不要求模型提交结构化工具调用：模型写好 `.js`，用一次终端命令运行 `cli.py run`。运行时内部仍作为 MCP 客户端使用原服务器。CLI 和 facade 共享任务日志、去重和不确定状态阻断。
 
 ```javascript
 const gates=[];
 for(let i=0;i<2;i++) {
-  const reply=await tools.native_modeling.modeling_status({});
+  const reply=await tools.catia_v5.modeling_status({});
   gates.push(reply.data.gate.status);
 }
 const busy=gates.filter(x=>x!=='IDLE');
 return {ready:busy.length===0, observed:gates};
 ```
 
-这是一段 async 函数体，不需要 `export`、`main` 或 import。工具别名为 `tools.catia_v5.NAME(args)`、`tools.native_modeling.NAME(args)`，也可用 `mcp.call('catia-v5','NAME',args)`。回复为 `{ok,data,uncertain,images}`；失败抛错且宿主停止后续派发，即便程序 catch 异常也不能继续派发。单步 catia-v5 工具的适配器 envelope 被解包为 `.data`，完整原始回复保留在本地证据。
+这是一段 async 函数体，不需要 `export`、`main` 或 import。工具别名为 `tools.catia_v5.NAME(args)`，也可用 `mcp.call('catia-v5','NAME',args)`。回复为 `{ok,data,uncertain,images}`；失败抛错且宿主停止后续派发，即便程序 catch 异常也不能继续派发。单步 catia-v5 工具的适配器 envelope 被解包为 `.data`，完整原始回复保留在本地证据。
 
 ## 安装
 
-要求 Windows、Node.js（本机验证v20.11.0）、Python3.12与现有两套可用 CATIA MCP。项目整体安装版仍为0.7.0，此处为独立 Code Mode 扩展0.3.0、Skill0.3.0（说明已补充反馈流程）。
+要求 Windows、Node.js（本机验证v20.11.0）、Python3.12与[统一 catia-v5 配置](../docs/SECOND-MCP.md)。项目整体安装版仍为0.7.0，此处为独立 Code Mode 扩展0.3.0、Skill0.3.0（说明已补充反馈流程）。
 
 ```powershell
 python -m pip install -r code_mode/requirements.txt
@@ -64,7 +64,7 @@ python code_mode/install.py --rollback C:/path/to/ptc-install.json
 CLI示例（把路径替换为实际安装）：
 
 ```powershell
-python code_mode/cli.py --backends C:/path/to/backends.json --node C:/path/to/node.exe catalog --server native-modeling --names modeling_execute
+python code_mode/cli.py --backends C:/path/to/backends.json --node C:/path/to/node.exe catalog --server catia-v5 --names modeling_execute
 python code_mode/cli.py --backends C:/path/to/backends.json --node C:/path/to/node.exe run --request-id my-new-run-001 --file code_mode/examples/inspect.js
 python code_mode/cli.py --backends C:/path/to/backends.json --node C:/path/to/node.exe status --request-id my-new-run-001
 ```

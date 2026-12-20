@@ -69,6 +69,13 @@ const boot = `
     for (const name of entry.names) methods[name] = args => mcp.call(entry.server, name, args);
     tools[alias] = Object.freeze(methods);
   }
+  // Old programs remain runnable without advertising a second backend.
+  if (tools.catia_v5?.modeling_status) {
+    const legacy = Object.create(null);
+    for (const name of ['modeling_status', 'modeling_execute', 'modeling_run'])
+      legacy[name] = args => mcp.call('native-modeling', name, args);
+    Object.defineProperty(tools, 'native_modeling', {value: Object.freeze(legacy)});
+  }
   Object.freeze(tools);
   const assert = (test, message = 'assertion failed') => {if (!test) throw new Error(message);};
   const cad = Object.freeze({

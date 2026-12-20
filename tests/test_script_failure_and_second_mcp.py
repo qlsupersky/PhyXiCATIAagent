@@ -90,6 +90,18 @@ class ScriptFailure(unittest.TestCase):
         self.assertEqual(entries['catia-v5']['environment']['PHYXI_NATIVE_GATE'], str(runtime.gate))
         self.assertNotIn('never-copy', json.dumps(entries))
 
+    def test_unified_adapter_uses_single_local_entry(self):
+        runtime = OpenCodeRuntime(self.root, self.root / 'shared.sqlite')
+        interpreter, launcher = self.root / 'python.exe', self.root / 'catia_adapter.py'
+        interpreter.touch(); launcher.touch()
+        config = self.root / 'unified.json'
+        config.write_text(json.dumps({'mcp': {'catia-v5': {'type': 'local',
+            'command': [str(interpreter), str(launcher)], 'environment': {}}}}), encoding='utf-8')
+        entries = runtime.mcp_configuration(interpreter, config)
+        self.assertEqual(list(entries), ['catia-v5'])
+        self.assertIn('--interactive', entries['catia-v5']['command'])
+        self.assertEqual(entries['catia-v5']['environment']['PHYXI_NATIVE_WORKSPACE'], str(runtime.workspace))
+
     def test_isolated_health_connects_loaded_but_unstarted_servers(self):
         runtime = OpenCodeRuntime(self.root, self.root / 'shared.sqlite')
         connected = []

@@ -1,18 +1,6 @@
 {
   "mcp": {
     "servers": {
-      "native-modeling": {
-        "type": "local",
-        "disabled": false,
-        "command": [
-          "C:/Path/To/Python312/python.exe",
-          "C:/Path/To/PhyXiCATIAAgent/app/native_mcp.py"
-        ],
-        "environment": {
-          "PHYXI_NATIVE_WORKSPACE": "C:/Path/To/workspace",
-          "PHYXI_NATIVE_GATE": "C:/Path/To/workspace/native-modeling/execution.sqlite"
-        }
-      },
       "catia-v5": {
         "type": "local",
         "disabled": false,
@@ -20,7 +8,8 @@
           "C:/Path/To/catia-v5/.venv/Scripts/python.exe",
           "C:/Path/To/PhyXiCATIAAgent/app/catia_adapter.py",
           "--upstream",
-          "C:/Path/To/catia-v5-mcp-server"
+          "C:/Path/To/catia-v5-mcp-server",
+          "--interactive"
         ],
         "environment": {
           "PHYXI_NATIVE_WORKSPACE": "C:/Path/To/workspace",

@@ -4,7 +4,7 @@
 
 ## 快速使用
 
-Windows 上准备可运行的 CATIA V5、Python 3.12、Node.js 20 和两套已有的 MCP 后端。先按 [Code Mode 安装说明](README.md) 准备 backends.json，两个后端要指向相同的工作目录与执行门。已有 Code Mode 配置时默认使用用户目录下的 .codex/phyxi-code-mode/backends.json。以下命令在仓库根目录执行。
+Windows 上准备可运行的 CATIA V5、Python 3.12、Node.js 20 和[统一 catia-v5 后端](../docs/SECOND-MCP.md)。先按 [Code Mode 安装说明](README.md) 准备 backends.json，保留原工作目录与执行门。已有 Code Mode 配置时默认使用用户目录下的 .codex/phyxi-code-mode/backends.json。以下命令在仓库根目录执行。
 
 ~~~powershell
 python -m pip install -r code_mode/requirements.txt
@@ -62,7 +62,7 @@ python code_mode/conn_call.py operation_script_exec --trusted-python --request-i
 
 | 工具 | 用途 |
 |---|---|
-| health、ptc_catalog | 检查 2 个后端。本机使用交互适配器时发现 103 项 catia-v5 和 3 项 native-modeling 工具 |
+| health、ptc_catalog | 检查单一 catia-v5 后端。交互适配器共 105 项工具 |
 | native_pmi | [选中对象批注、原生尺寸与基准、PMI 读回、快捷菜单及自定义草图](PMI.md) |
 | native_faces、pin_face、locate_face | 分页读取主实体原生面，验证并保存标签，再按文档和标签精确查找并高亮 |
 | trace_face | 对比同一路径的两次 live_brep 快照，测量原有面的重合、分裂或合并区域 |
@@ -130,7 +130,7 @@ python code_mode/conn_call.py operation_script_exec --trusted-python --request-i
 
 | SW-Conn 机制 | CATIA 实现及差异 |
 |---|---|
-| C# Add-in 主线程、命名管道、独立 Python worker | stdio MCP、独立 Python 或 QuickJS 工作进程、持久化 Code Mode 代理与两套本机后端，沿用共享执行门 |
+| C# Add-in 主线程、命名管道、独立 Python worker | stdio MCP、独立 Python 或 QuickJS 工作进程、持久化 Code Mode 代理与统一 catia-v5 后端，沿用共享执行门 |
 | 几何语义选择、持久实体引用 | STEP 面筛选、原生选择集、精确标签复查及公共面积追踪。缺少任意拓扑重建后的语义重绑定 |
 | Stage Ledger | 版本核对、路径断言、重复阶段去重、状态查询。跨阶段命名输出依赖和任意回滚仍有缺口 |
 | Live Twin、原生 FT&A、WebView2 | WebUI 事件刷新、原生文字、基准、尺寸及对称公差、四向菜单、染色、高亮、裁剪与独立检查记录。完整 GD&T、窗口内三轴操纵器和完整文档事件仍有缺口 |

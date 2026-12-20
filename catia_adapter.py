@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import sys
 import uuid
+from native_mcp import NativeTools
 from plan_engine import PlanEngine, PlanInputError, PLAN_TOOLS
 
 ADAPTER_SOURCE_SHA256 = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
@@ -24,6 +25,7 @@ def make_server(upstream=None, workspace=None, gate=None, interactive=False):
     class EnhancedServer(CATIAMCPServer):
         def __init__(self):
             super().__init__()
+            self.server.name = "catia-v5"
             if interactive:
                 from catia_review import NativeReview
                 module = NativeReview(self.connection)
@@ -34,7 +36,11 @@ def make_server(upstream=None, workspace=None, gate=None, interactive=False):
                     self._tool_router[spec["name"]] = module
                     self._schemas[spec["name"]] = spec["inputSchema"]
             self.original_schemas = dict(self._schemas)
-            self._tool_modules.append(PlanModule())
+            self.native = NativeTools(workspace, gate)
+            self._tool_modules.extend([PlanModule(), self.native])
+            names = [t["name"] for m in self._tool_modules for t in m.get_tool_definitions()]
+            if len(names) != len(set(names)):
+                raise ValueError("Duplicate catia-v5 tool definition")
             self.plans = PlanEngine(workspace, gate, self.raw_dispatch, self.validate_original)
 
         def raw_dispatch(self, name, args):
@@ -53,11 +59,27 @@ def make_server(upstream=None, workspace=None, gate=None, interactive=False):
             if names: definitions = [d for d in definitions if d['name'] in names]
             tools = definitions if include_schema else [{'name':d['name'],'description':d['description']} for d in definitions]
             return {'ok': True, 'tools': tools, 'schemas_included': include_schema,
-                    'dispatch': 'serial-STA', 'atomic_plan_mutex': True, 'automatic_retry_allowed': False,
+                    'dispatch': 'serial-STA / native shared gate', 'atomic_plan_mutex': True, 'automatic_retry_allowed': False,
                     'adapter': {'version': '0.7.0', 'pid': os.getpid(),
                                 'source_sha256': ADAPTER_SOURCE_SHA256}}
 
         async def call_tool(self, name, arguments):
+            if name in self.native.schemas:
+                try:
+                    validate(arguments, self.native.schemas[name])
+                except ValidationError as error:
+                    return failure('INVALID_ARGUMENT', error.message, 'validate', False, name)
+                try:
+                    data = await asyncio.to_thread(self.native.execute, name, arguments)
+                except ValueError as error:
+                    return failure('NATIVE_INPUT', str(error), 'validate', False, name)
+                except Exception as error:
+                    # Dispatch may already have happened. Preserve uncertainty for the broker.
+                    return structured_result({'ok': False, 'tool': name, 'message': str(error),
+                        'completion': 'UNCERTAIN' if name == 'modeling_execute' else 'KNOWN_FINISHED'})
+                ok = name == 'modeling_status' or (data.get('state') != 'FAILED'
+                    and (data.get('final') or {}).get('passed') is True)
+                return structured_result({**data, 'ok': ok})
             # Progress/catalog is not queued behind long COM work on the STA.
             if name == 'catia_plan_status':
                 try: validate(arguments, PLAN_TOOLS[1]['inputSchema'])

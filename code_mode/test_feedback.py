@@ -74,7 +74,7 @@ class FeedbackTests(unittest.TestCase):
 
 class StatusBackend:
     def __init__(self, config, folder):
-        self.schemas={'native-modeling':{'modeling_status':{'inputSchema':{'type':'object'}}},'catia-v5':{}}
+        self.schemas={'catia-v5':{'modeling_status':{'inputSchema':{'type':'object'}}}}
     async def __aenter__(self): return self
     async def __aexit__(self,*args): pass
     async def call(self,*args):

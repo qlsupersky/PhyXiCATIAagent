@@ -21,7 +21,7 @@ from web_server import create_server
 
 ID = re.compile(r'[A-Za-z0-9_-]{1,100}')
 TEXT_FILES = {'.txt', '.md', '.json', '.csv'}
-GATE_CHECK = """const __connector_gate = (await tools.native_modeling.modeling_status({})).data.gate.status;
+GATE_CHECK = """const __connector_gate = (await tools.catia_v5.modeling_status({})).data.gate.status;
 if (__connector_gate !== 'IDLE') return {connector_gate_blocked: __connector_gate};
 """
 
@@ -152,7 +152,7 @@ class DirectWeb:
     def connect(self):
         with self.guard:
             self._free()
-            self.runtime.catalog('native-modeling',['modeling_status'])
+            self.runtime.catalog('catia-v5',['modeling_status'])
             self.connected = True
             return self.state(True)
 

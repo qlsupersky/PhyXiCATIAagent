@@ -1,10 +1,10 @@
 # WebUI 直连 GLM 和 CATIA
 
-直连入口为 `direct_web.py`。浏览器继续使用项目 WebUI，Python 连接器直接请求 GLM API，解析模型返回的编排动作，再把 JavaScript 交给本地 Code Mode。Code Mode 在 QuickJS 中运行程序，通过已有的 `catia-v5` 和 `native-modeling` MCP 操作 CATIA。本入口无需安装或运行 OpenCode。
+直连入口为 `direct_web.py`。浏览器继续使用项目 WebUI，Python 连接器直接请求 GLM API，解析模型返回的编排动作，再把 JavaScript 交给本地 Code Mode。Code Mode 在 QuickJS 中运行程序，通过统一的 `catia-v5` MCP 操作 CATIA。本入口无需安装或运行 OpenCode。
 
 ## 启动
 
-准备 Python 3.12、Node.js、CATIA V5 与现有两套 MCP 配置。后端配置使用 Code Mode 已支持的 JSON，两套后端共用同一个 CATIA 工作目录和执行门。若已安装 Code Mode，可以通过 `--worker` 使用其现有 QuickJS 运行时。
+准备 Python 3.12、Node.js、CATIA V5 与[统一 MCP 配置](docs/SECOND-MCP.md)。后端配置使用 Code Mode 已支持的 JSON，建模和几何操作共用同一个 CATIA 工作目录和执行门。若已安装 Code Mode，可以通过 `--worker` 使用其现有 QuickJS 运行时。
 
 ```powershell
 python -m pip install -r code_mode/requirements.txt Pillow

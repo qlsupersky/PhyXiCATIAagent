@@ -68,6 +68,18 @@ class MigrationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             read_selected(self.source)
 
+    def test_unified_source_disables_old_native_registration(self):
+        del self.servers['native-modeling']
+        self.write_source()
+        with self.config.open('a') as f:
+            f.write('[mcp_servers.native-modeling]\ncommand="old"\n')
+        receipt = migrate(self.source, self.config, True)['rollback_receipt']
+        servers = tomllib.loads(self.config.read_text())['mcp_servers']
+        self.assertTrue(servers['catia-v5']['enabled'])
+        self.assertFalse(servers['native-modeling']['enabled'])
+        rollback(receipt)
+        self.assertEqual(tomllib.loads(self.config.read_text())['mcp_servers']['native-modeling'], {'command': 'old'})
+
     def test_refuse_missing_server(self):
         del self.servers['catia-v5']
         self.write_source()

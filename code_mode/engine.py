@@ -18,8 +18,8 @@ from mcp.client.stdio import stdio_client
 from feedback import native_feedback, finalize_feedback
 from backend_session import BackendSession
 
-SERVERS = ('native-modeling', 'catia-v5')
-ALIASES = {'native_modeling': 'native-modeling', 'catia_v5': 'catia-v5'}
+SERVERS = ('catia-v5',)
+ALIASES = {'catia_v5': 'catia-v5'}
 TERMINAL = ('SUCCEEDED', 'FAILED', 'REJECTED')
 
 
@@ -105,6 +105,11 @@ class Backends:
                 await session.initialize()
                 self.sessions[name] = session
                 definitions = await session.list_tools()
+                names = [t.name for t in definitions.tools]
+                if len(set(names)) != len(names):
+                    raise ValueError('Duplicate tool in catia-v5 catalog')
+                if not {'modeling_status', 'modeling_execute', 'catia_plan_run'} <= set(names):
+                    raise ValueError('Unified catia-v5 adapter required')
                 self.schemas[name] = {t.name: t.model_dump(mode='json', exclude_none=True) for t in definitions.tools}
             return self
         except BaseException:
@@ -204,6 +209,9 @@ class Engine:
         return self.status(request_id)
 
     async def catalog(self, server, names):
+        if server == 'native-modeling':
+            server = 'catia-v5'
+            names = ['modeling_execute' if n == 'modeling_run' else n for n in names]
         if server not in SERVERS:
             raise ValueError('Unknown server')
         if not isinstance(names, list) or len(names) > 12:
@@ -262,6 +270,12 @@ class Engine:
                         sequence = record['calls'] + 1
                         reply = {'ok': False, 'error': 'PROGRAM_STOPPED'}
                         server, tool, args = event.get('server'), event.get('tool'), event.get('arguments')
+                        if server == 'native-modeling' and tool in ('modeling_execute', 'modeling_run', 'modeling_status'):
+                            server = 'catia-v5'
+                            if tool == 'modeling_run':
+                                if not isinstance(args, dict) or set(args) != {'job_id', 'macro_ascii'}:
+                                    raise ValueError('Legacy modeling_run requires a prepared job')
+                                tool = 'modeling_execute'
                         if type(event.get('id')) is not int or event['id'] in seen_call_ids:
                             raise RuntimeError('Duplicate/unbound guest bridge ID')
                         seen_call_ids.add(event['id'])
@@ -299,7 +313,7 @@ class Engine:
                             record['raw_tool_bytes'] += len(raw_bytes)
                             reply = project(raw)
                             in_flight = False
-                            if server == 'native-modeling' and tool == 'modeling_execute':
+                            if server == 'catia-v5' and tool == 'modeling_execute':
                                 feedback = native_feedback(reply.get('data'), self.root.parent, folder)
                                 if feedback: record['feedback'] = feedback
                             # Strip inline image bytes; retain images in raw evidence.
@@ -315,7 +329,7 @@ class Engine:
                                 # A completed read-only status query may OBSERVE
                                 # an uncertain CAD job; it did not itself dispatch
                                 # unknown work. Keep the shared CAD gate blocking.
-                                observed_only = server == 'native-modeling' and tool == 'modeling_status'
+                                observed_only = server == 'catia-v5' and tool == 'modeling_status'
                                 record['observed_upstream_uncertain'] = bool(reply.get('uncertain') and observed_only)
                                 record['upstream_uncertain'] = reply.get('uncertain', False) and not observed_only
                             self.save(record)
@@ -344,13 +358,22 @@ class Engine:
 
 def load_config(path):
     root = json.loads(Path(path).read_text(encoding='utf-8-sig'))
-    if set(root) != set(SERVERS):
-        raise ValueError('Expected exactly two existing CATIA backends')
+    if set(root) not in (set(SERVERS), {'catia-v5', 'native-modeling'}):
+        raise ValueError('Expected catia-v5 backend')
     for conf in root.values():
         if set(conf['env']) - {'PHYXI_NATIVE_WORKSPACE', 'PHYXI_NATIVE_GATE', 'CATIA_MCP_LOG_FILE'}:
             raise ValueError('Unexpected backend environment keys')
-    envs = [root[n]['env'] for n in SERVERS]
+    envs = [conf['env'] for conf in root.values()]
     for key in ('PHYXI_NATIVE_WORKSPACE', 'PHYXI_NATIVE_GATE'):
-        if not envs[0].get(key) or envs[0][key] != envs[1][key]:
+        if not envs[0].get(key) or any(env.get(key) != envs[0][key] for env in envs):
             raise ValueError('Backends must share execution context: ' + key)
+    if 'native-modeling' in root:
+        args = root['catia-v5']['args']
+        native = root['native-modeling']['args']
+        adapter = Path(__file__).resolve().parents[1] / 'catia_adapter.py'
+        if (not args or Path(args[0]).name != 'catia_adapter.py' or not adapter.is_file()
+                or not native or Path(native[0]).name != 'native_mcp.py'):
+            raise ValueError('Custom dual servers require explicit migration to catia-v5')
+        args[0] = str(adapter)
+        del root['native-modeling']
     return root

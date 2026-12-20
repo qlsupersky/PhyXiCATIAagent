@@ -19,10 +19,9 @@ SYSTEM = """You operate CATIA using JavaScript Code Mode. Respond with exactly o
 {"action":"catalog","server":"catia-v5","names":["exact_tool_name"]}
 {"action":"run","code":"const r = await ...; return {summary: r.data};"}
 {"action":"reply","text":"Answer or ask a clarification in the user's language"}
-Catalog supports catia-v5 and native-modeling. An empty names array lists names;
+Catalog supports catia-v5 only. An empty names array lists names;
 provide up to 12 exact names to inspect input schemas. Catalog is read-only.
-Programs are async JavaScript function bodies. Use tools.catia_v5 and
-tools.native_modeling with await. Results are {ok,data,uncertain,images}.
+Programs are async JavaScript function bodies. Use tools.catia_v5 with await. Results are {ok,data,uncertain,images}.
 No shell, imports, files or network in the guest. Keep final JSON under 8192
 UTF-8 bytes. Use loops, filtering, and assertions. The connector handles IDs
 and waiting. Check modeling_status gate before changes and after any ambiguity.
@@ -90,7 +89,7 @@ def parse_action(content):
         return row
     if action == 'run' and set(row)=={'action','code'} and isinstance(row['code'],str) and 0 < len(row['code'].strip().encode()) <= 65536:
         return row
-    if action == 'catalog' and set(row)=={'action','server','names'} and row['server'] in ('catia-v5','native-modeling'):
+    if action == 'catalog' and set(row)=={'action','server','names'} and row['server'] == 'catia-v5':
         names = row['names']
         if isinstance(names,list) and len(names)<=12 and all(isinstance(n,str) and re.fullmatch(r'[a-z0-9_]{1,100}',n) for n in names):
             return row

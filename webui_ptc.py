@@ -67,7 +67,7 @@ RULES = '''# WebUI GLM Code Mode
 For CATIA always write JavaScript orchestration and submit via catia-code ptc_execute.
 Discover exact schemas with ptc_catalog. No direct CAD MCP, shell or COM for CAD.
 Methods return {ok,data,uncertain,images}. Inspect actual shapes, do not guess.
-Check tools.native_modeling.modeling_status({}).data.gate.status is IDLE first.
+Check tools.catia_v5.modeling_status({}).data.gate.status is IDLE first.
 Use immutable request IDs. Poll RUNNING same ID, never replay writes.
 Keep final return <=8192 bytes. Filter parameters locally. Part features are in bodies[].features.
 SaveAs a new copy before editing. Verify exact active file path. Preserve unrelated documents.

@@ -42,12 +42,12 @@ def server(conn):
 
     @mcp.resource("catia://api")
     async def api() -> str:
-        lines = ["Python cad.NAME(**kwargs) or JavaScript await tools.SERVER.TOOL({...})"]
-        for server_name in ("catia-v5", "native-modeling"):
+        lines = ["Python cad.NAME(**kwargs) or JavaScript await tools.catia_v5.TOOL({...})"]
+        for server_name in ("catia-v5",):
             for item in (await conn.engine.catalog(server_name, []))["tools"]:
                 name = item["name"]
                 description = " ".join(item["description"].split())
-                lines.append(f"cad.{name.removeprefix('catia_')} / {server_name}.{name} — {description}")
+                lines.append(f"cad.{name.removeprefix('catia_')} / tools.catia_v5.{name} — {description}")
         return "\n".join(lines)
 
     @mcp.tool()
@@ -57,7 +57,7 @@ def server(conn):
 
     @mcp.tool()
     async def ptc_catalog(server: str, names: list[str] | None = None) -> dict:
-        """Discover catia-v5 or native-modeling names, or inspect up to 12 exact schemas."""
+        """Discover unified catia-v5 names, or inspect up to 12 exact schemas."""
         return await conn.engine.catalog(server, names or [])
 
     @mcp.tool()

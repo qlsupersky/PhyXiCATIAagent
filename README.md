@@ -1,5 +1,7 @@
 # PhyXiCATIAagent
 
+**[统一 MCP · catia-v5 配置与迁移](docs/SECOND-MCP.md)**　交互模式共 105 项工具。原生建模和几何操作共用一个服务。PTC 统一调用 `tools.catia_v5`。
+
 **[CATIA-Conn 独立连接器 · 安装、脚本示例与实测](code_mode/CATIA-CONN.md)**
 
 **[批注、原生 PMI、快捷菜单与自定义草图](code_mode/PMI.md)**　直连 WebUI 展开“CATIA 模型检查”。可将文字关联到选择集、写入基准和尺寸、定义对称公差，或在画布中绘制新草图。支持选配 Alt+Q 和 Alt+中键四向菜单。
@@ -35,8 +37,8 @@
 | 多步骤计划 | 98 个原工具 + 3 个计划工具；一轮顺序建模、测量、保存，逐步反馈与显式结果检查 |
 | 同一会话互通 | 插件与本机 OpenCode 默认服务共享项目和 session；可从原生界面继续 |
 | 模型 / Agent / 变体 | 动态读取 OpenCode 配置，不固定图文页模型 |
-| 原生建模 | 生成专属 CATScript；调用 native-modeling MCP 自动执行、去重和结果核对 |
-| 第二套 MCP | 可继承已配置的 [catia-v5-mcp-server](https://github.com/daiemon12/catia-v5-mcp-server) |
+| 原生建模 | 生成专属 CATScript；调用 catia-v5.modeling_execute 自动执行、去重和结果核对 |
+| 几何工具 | 通过统一适配器接入 [catia-v5-mcp-server](https://github.com/daiemon12/catia-v5-mcp-server) |
 | 既有工具 | SimpleCADAPI 示例、密封槽、轮毂/制动盘、曲面与截面辅助分析 |
 | 完整 OpenCode 功能 | “完整 OpenCode 界面”进入同一项目/会话，使用斜杠命令、终端、差异等原生交互 |
 
@@ -82,9 +84,9 @@ cd PhyXiCATIAagent
 
 ## MCP 配置
 
-将 [examples/opencode-mcp.example.json](examples/opencode-mcp.example.json) 中的占位路径替换为实际安装与工作目录，再把 `native-modeling` 条目合并到现有 OpenCode 配置。不要覆盖现有模型和凭据配置。`PHYXI_NATIVE_WORKSPACE` 与插件工作目录保持一致。
+将 [examples/opencode-mcp.example.json](examples/opencode-mcp.example.json) 中的占位路径替换为实际安装与工作目录，再用 `catia-v5` 替换已有的两个 CATIA MCP 条目。不要覆盖现有模型和凭据配置。`PHYXI_NATIVE_WORKSPACE` 与插件工作目录保持一致。
 
-第二套 `catia-v5` 需独立部署。两套服务必须使用相同 `PHYXI_NATIVE_GATE` 数据库路径，才会共享 CATIA 执行互斥；独立上游服务不自动获得该包装层。[第二套 MCP 接入说明](docs/SECOND-MCP.md)。
+单独安装上游依赖，运行本仓库的统一适配器。保留原 `PHYXI_NATIVE_GATE` 数据库路径。详见[接入说明](docs/SECOND-MCP.md)。
 
 ## 示例
 

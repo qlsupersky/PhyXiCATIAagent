@@ -16,10 +16,9 @@ class Fixture:
         self.height = 12
         tools = ("connect", "get_active_document_info", "get_parameters", "list_documents",
                  "get_inertia", "plan_run", "pad")
-        self.schemas = {"catia-v5": {}, "native-modeling": {}}
+        self.schemas = {"catia-v5": {}}
         for name in ["catia_" + key for key in tools] + ["modeling_status"]:
-            target = "catia-v5" if name.startswith("catia_") else "native-modeling"
-            self.schemas[target][name] = {"name": name, "inputSchema": {"type": "object"}}
+            self.schemas["catia-v5"][name] = {"name": name, "inputSchema": {"type": "object"}}
 
     async def __aenter__(self):
         return self
@@ -60,8 +59,15 @@ class ConnectorTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue({"health", "capture_view", "live_brep", "operation_script_exec",
                          "update_measurement_tolerance", "stage_run"} <= names)
         self.assertEqual(len(await mcp.list_resources()), 2)
-        await self.conn.health()
+        self.assertEqual((await self.conn.health())['backends'], {'catia-v5': 8})
         self.assertFalse(self.calls)
+
+    async def test_unified_guest_and_legacy_status(self):
+        code = 'await tools.native_modeling.modeling_status({}); return Object.keys(tools);'
+        r = await self.conn.script('unified', code, {}, 'javascript', 10000)
+        self.assertEqual(r['output'], ['catia_v5'])
+        self.assertEqual(self.calls, ['modeling_status', 'catia_connect', 'modeling_status'])
+        self.assertEqual(r['last_call']['server'], 'catia-v5')
 
     async def test_trusted_python_opt_in(self):
         with self.assertRaisesRegex(ValueError, "trusted-python"):

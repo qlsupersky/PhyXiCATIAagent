@@ -16,7 +16,7 @@ async def lifespan(server):
         await engine.aclose()
 
 
-mcp = FastMCP('PhyXi CATIA Code Mode', lifespan=lifespan, instructions='Use ptc_execute to submit JavaScript orchestration, not individual CAD tool calls. Code can await tools.catia_v5.NAME(args) and tools.native_modeling.NAME(args), loop/branch/assert/filter and return a concise JSON result. ptc_catalog discovers backend schemas; ptc_status polls without replay. Guest code runs in QuickJS WebAssembly with CPU/memory limits and no OS/network APIs. Only the trusted host dispatches MCP. Failed/uncertain calls stop further dispatch. Existing per-call CATIA shared mutex applies; use catia_plan_run for an atomic multi-step span. No manual review. This facade does not prove geometry or provide a complete OS sandbox for CATIA macros.')
+mcp = FastMCP('PhyXi CATIA Code Mode', lifespan=lifespan, instructions='Use ptc_execute to submit JavaScript orchestration, not individual CAD tool calls. Code can await tools.catia_v5.NAME(args) including modeling_execute and modeling_status, loop/branch/assert/filter and return a concise JSON result. ptc_catalog discovers backend schemas; ptc_status polls without replay. Guest code runs in QuickJS WebAssembly with CPU/memory limits and no OS/network APIs. Only the trusted host dispatches MCP. Failed/uncertain calls stop further dispatch. Existing per-call CATIA shared mutex applies; use catia_plan_run for an atomic multi-step span. No manual review. This facade does not prove geometry or provide a complete OS sandbox for CATIA macros.')
 
 
 @mcp.tool()
@@ -59,8 +59,8 @@ async def ptc_status(request_id: str, include_feedback: bool = False, wait_ms: i
 async def ptc_catalog(server: str, names: list[str] | None = None) -> dict:
     """Read existing backend names/descriptions or up to12 exact input schemas.
 
-    server is catia-v5 or native-modeling. No CAD dispatch. These backend tools
-    are called from guest program, not exposed as104 direct tools by this facade.
+    server is catia-v5. No CAD dispatch. These backend tools
+    are called from guest program, not exposed as direct tools by this facade.
     """
     return await engine.catalog(server, names or [])
 

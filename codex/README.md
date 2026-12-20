@@ -8,7 +8,7 @@
 
 ## 路径一：现有 MCP 直接接入 Codex
 
-现有 `native-modeling`、`catia-v5` 继续以 stdio 运行；Codex 作为新的客户端。无需额外的社区迁移工具。脚本只读取这两个服务器，不迁移模型服务商或认证信息。
+本分支使用[单一 catia-v5 后端](../docs/SECOND-MCP.md)。脚本也支持历史双服务配置。建议先更新 OpenCode 中的注册，再迁移至 Codex。
 
 在本目录执行（Python 3.11+；实际 CATIA 运行环境推荐 Python 3.12 x64）：
 

@@ -56,7 +56,7 @@ def verify(executable, cwd):
             thread = request('thread/start', {'cwd': str(Path(cwd).resolve()), 'ephemeral': True})['thread']['id']
             status = request('mcpServerStatus/list', {'threadId': thread, 'detail': 'full', 'limit': 100})
             counts = {x['name']: len(x.get('tools', {})) for x in status['data']}
-            for name in ('native-modeling', 'catia-v5'):
+            for name in ('catia-v5',):
                 if not counts.get(name):
                     raise RuntimeError('MCP did not expose tools: ' + name)
 
@@ -67,12 +67,12 @@ def verify(executable, cwd):
                     raise RuntimeError('Read-only MCP tool failed: ' + name)
                 return json.loads(next(x['text'] for x in result['content'] if x['type'] == 'text'))
 
-            native = tool('native-modeling', 'modeling_status')
+            native = tool('catia-v5', 'modeling_status')
             catalog = tool('catia-v5', 'catia_plan_catalog')
             skills = request('skills/list', {'cwds': [str(Path(cwd).resolve())], 'forceReload': True})
             found = [x['name'] for group in skills['data'] for x in group['skills']
                 if x['name'].split(':')[-1] == 'catia-native' and x.get('enabled')]
-            return {'connected': True, 'tool_counts': {n: counts[n] for n in ('native-modeling', 'catia-v5')},
+            return {'connected': True, 'tool_counts': {n: counts[n] for n in ('catia-v5',)},
                 'gate_status': native['gate']['status'], 'adapter_version': catalog['adapter']['version'],
                 'enabled_skills': found, 'model_turn_submitted': False, 'CAD_dispatch': False}
         finally:
