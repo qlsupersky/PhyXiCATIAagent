@@ -58,12 +58,13 @@ python code_mode/conn_call.py operation_script_exec --trusted-python --request-i
 
 程序参数和包装代码共用 64 KiB 上限。最终返回值不超过 8192 字节，最多 100 次后端调用。Python 标准输出保留前 1024 个字符。单次工作进程应在约 10 秒内发起下一次 MCP 请求或返回，CAD 等待另计。运行中用 operation_status 及原 operation_id 查询进度。重复的同编号同内容请求返回记录，变更内容需新编号。状态不明时核对原执行结果，已经完成的 CAD 步骤可能保留。
 
-## 24 项工具
+## 25 项工具
 
 | 工具 | 用途 |
 |---|---|
-| health、ptc_catalog | 检查单一 catia-v5 后端。交互适配器共 105 项工具 |
-| native_pmi | [选中对象批注、原生尺寸与基准、PMI 读回、快捷菜单及自定义草图](PMI.md) |
+| health、ptc_catalog | 检查单一 catia-v5 后端。交互适配器共 106 项工具 |
+| drafting | [CATPart 关联工程图、独立轮廓、等厚回建与 DFM](DRAFTING-DFM.md) |
+| native_pmi | [选中对象批注、原生尺寸与基准、PMI 读回、快捷菜单及自定义草图](PMI.md)，DFM 用 dfm_check、dfm、dfm_list |
 | native_faces、pin_face、locate_face | 分页读取主实体原生面，验证并保存标签，再按文档和标签精确查找并高亮 |
 | trace_face | 对比同一路径的两次 live_brep 快照，测量原有面的重合、分裂或合并区域 |
 | operation_script_exec、operation_status | 运行脚本、轮询状态、获取执行反馈 |
@@ -71,7 +72,7 @@ python code_mode/conn_call.py operation_script_exec --trusted-python --request-i
 | live_state、events_since、trace_lineage | 采样模型、读取变更历史、按完整参数名或 Body/Feature 跟踪观察记录 |
 | live_brep、find_faces | 导出 STEP，用 OpenCascade 检查实体、解析面和边，按曲面类型、法向、半径或质心筛选候选面 |
 | stage_run | 将修改作为有编号和版本检查的阶段提交，记录执行结果 |
-| review_note、delete_review_item、fta_query | 管理本地设计评论、基准标签、检查提示和测量记录 |
+| review_note、delete_review_item、fta_query | 管理本地检查记录。fta_query 设置 source 为 native 或 dfm 可直接读取模型中的原生批注 |
 | update_measurement_tolerance | 设置名义值和上下偏差幅值，在新快照中评估参数、面积或体积 |
 | update_section_view、activate_section_view | 按绝对坐标定义 X、Y、Z 截面，导出新 STEP 并生成等比例 PNG |
 

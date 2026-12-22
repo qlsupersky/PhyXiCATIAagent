@@ -41,11 +41,11 @@
   }
   function switchTab(name){
     tab=name;
-    for(const id of ['note','datum','dimension'])$('pmi-'+id).hidden=id!==name;
+    for(const id of ['note','datum','dimension','dfm'])$('pmi-'+id).hidden=id!==name;
     for(const b of dialog.querySelectorAll('[data-tab]'))b.classList.toggle('primary',b.dataset.tab===tab);
     $('pmi-local').hidden=name!=='note';
     $('pmi-measure').hidden=name!=='dimension';
-    $('pmi-apply').textContent={note:'写入三维批注',datum:'写入基准',dimension:'写入尺寸'}[tab];
+    $('pmi-apply').textContent={note:'写入三维批注',datum:'写入基准',dimension:'写入尺寸',dfm:'写入 DFM 批注'}[tab];
   }
   async function open(draw,which='note'){
     if(busy||requestBusy||working)return;
@@ -54,6 +54,7 @@
     if(doc!==modelPath){
       shapes=[];
       $('pmi-text').value='';
+      for(const field of ['dfm-id','dfm-text','dfm-min','dfm-rule']) $(field).value='';
       $('pmi-objects').replaceChildren();
     }
     doc=modelPath;
@@ -106,6 +107,11 @@
     const tol=r.tolerance?.[0]?'  (+'+r.tolerance[4]+' / '+r.tolerance[5]+')':'';
     return [r.name,r.type,r.text??r.datum??(r.value==null?'':number(r.value)+' mm'+tol)].join(' · ');
   }
+  $('dfm-check').onclick=()=>apply('dfm_check');
+  $('dfm-list').onclick=()=>request('dfm_list',{limit:100},r=>{
+    $('pmi-records').replaceChildren(...r.items.map(n=>element('div',detail(n))));
+    report('DFM 共 '+r.count+' 项，显示前 '+r.items.length+' 项');
+  });
   $('pmi-list').onclick=()=>request('list',{limit:100},r=>{
     $('pmi-records').replaceChildren(...r.items.map(n=>element('div',detail(n))));
     report('原生标注共 '+r.count+' 项，显示前 '+r.items.length+' 项');
@@ -116,6 +122,21 @@
     if(['note','comment','datum'].includes(op)){
       args.text=(op==='datum'?$('pmi-letter'):$('pmi-text')).value.trim();
       if(!args.text)return report('请输入文字或基准代号',true);
+    }
+    if(op==='dfm'||op==='dfm_check'){
+      const rule=$('dfm-rule').value;
+      if(rule){
+        args.rule=rule;
+        args.minimum_mm=Number($('dfm-min').value);
+        if(!(args.minimum_mm>0))return report('请输入正数工艺下限',true);
+      }else if(op==='dfm_check')return report('请选择一个测量规则',true);
+      if(op==='dfm'){
+        args.issue_id=$('dfm-id').value.trim();
+        args.severity=$('dfm-level').value;
+        args.text=$('dfm-text').value.trim();
+        if(!/^[a-zA-Z0-9_-]{1,28}$/.test(args.issue_id)||!args.text)
+          return report('请填写编号（字母、数字、下划线或短横线）和修改建议',true);
+      }
     }
     if(tab==='dimension'&&op!=='measure'){
       args.semantic=$('pmi-semantic').checked;
@@ -129,6 +150,9 @@
     if((x==='')!==(y===''))return report('标注位置请同时填写 X、Y，或同时留空',true);
     if(x){args.x=Number(x);args.y=Number(y);}
     request(op,args,r=>{
+      if(r.written===false && r.actual_mm!=null){
+        return report((r.passes?'通过':'低于下限')+' · 实测 '+number(r.actual_mm)+' mm · 下限 '+r.minimum_mm+' mm · 未写入',!r.passes);
+      }
       if(op==='comment'){showSelection(r);return;}
       if(op==='measure'){
         const names={minimum_mm:'最小距离',length_mm:'长度',radius_mm:'半径',diameter_mm:'直径'};

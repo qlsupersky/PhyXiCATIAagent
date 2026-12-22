@@ -54,9 +54,11 @@ class ConnectorEngine(Engine):
             if tool.startswith(("catia_get_", "catia_list_", "catia_connect", "catia_screenshot",
                                 "catia_export", "modeling_status", "catia_plan_catalog", "catia_plan_status")):
                 continue
+            if tool == "catia_drafting" and intent["arguments"]["action"] in ("inspect", "profile"):
+                continue
             if tool == "catia_review" and intent["arguments"]["action"] in ("selection", "faces", "clip", "annotations"):
                 continue
-            if tool == "catia_pmi" and intent["arguments"]["action"] in ("selection", "measure", "list", "browse"):
+            if tool == "catia_pmi" and intent["arguments"]["action"] in ("selection", "measure", "list", "browse", "dfm_list", "dfm_check"):
                 continue
             state = State(self.root)
             with state.transaction() as db:
@@ -242,6 +244,17 @@ await v5.catia_export({format:'step', file_path:""" + canonical(str(step)) + "})
         with self.state.transaction() as db:
             self.state.emit(db, doc, "face_lineage", result)
         return result
+
+    async def drafting(self, doc, action, **options):
+        """Drafting may switch documents. The adapter verifies both paths inside the shared gate."""
+        if set(options) - {"output_path", "plane", "view_name", "thickness_mm", "pdf", "dfm_index", "dimensions"}:
+            raise ValueError("Unknown drafting option")
+        args = {**options, "action": action, "document_id": doc}
+        if action in ("project", "flatten", "rebuild") and not args.get("output_path"):
+            suffix = ".CATPart" if action == "rebuild" else ".CATDrawing"
+            args["output_path"] = str(self.assets / (action + "-" + uuid.uuid4().hex[:12] + suffix))
+        code = START + "await v5.catia_drafting(" + canonical(args) + "); return true;"
+        return unpack(await self.probe(code), "catia_drafting")
 
     async def pmi(self, doc, action, **kwargs):
         local = action == "comment"

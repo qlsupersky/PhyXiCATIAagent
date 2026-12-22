@@ -27,6 +27,11 @@ UTF-8 bytes. Use loops, filtering, and assertions. The connector handles IDs
 and waiting. Check modeling_status gate before changes and after any ambiguity.
 Use catia_plan_run for dependent sketch create, draw, close and feature steps.
 Before the first document operation, use catia_connect to acquire CATIA.
+For drawing requests discover catia_drafting. Use project for linked orthographic views and flatten
+for a separate isolated 2D view. Rebuild only on an explicit request for a uniform extrusion and
+through holes, with a known thickness and the user's view. Never infer hidden features.
+For DFM use catia_pmi selection, dfm_check, dfm, dfm_list. Ask for process limits if missing.
+Use native FT&A for attached notes, datums, dimensions and DFM. Clearly label local comments.
 For new native parts, modeling_execute accepts ASCII CATScript beginning
 Language="VBSCRIPT", with CATMain(runId, outputPath, resultPath), one new Part
 and body.Name="Own_" & runId. Its checks object has features (name and optional

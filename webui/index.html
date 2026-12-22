@@ -37,6 +37,26 @@
     <div class="small">CATIA 前台短按 Alt + Q，用方向键选择，Enter 确认。也可按住 Alt + Q 或 Alt + 中键，滑向目标后松开。Esc 取消。</div>
     <div class="control-row"><button id="observe">读取模型</button><button id="capture">查看截图</button></div>
     <label><input type="checkbox" id="watch-model"> 跟随模型变化 · 每 30 秒复核</label>
+    <details id="draft-panel">
+      <summary>工程图与二维回建</summary>
+      <div class="small" id="draft-source">请先点击“读取模型”</div>
+      <div id="draft-part" hidden>
+        <label>正视投影平面<select id="draft-plane"><option>XY</option><option>YZ</option><option>ZX</option></select></label>
+        <label><input type="checkbox" id="draft-pdf" checked> 同时导出 PDF</label>
+        <label><input type="checkbox" id="draft-dims"> 独立轮廓添加参考尺寸（最多 8 个）</label>
+        <label><input type="checkbox" id="draft-dfm"> 附上当前 DFM 编号快照</label>
+        <div class="control-row"><button id="draft-project" class="primary">三视图与轴测图</button><button id="draft-flat">生成独立二维轮廓</button></div>
+      </div>
+      <div id="draft-sheet" hidden>
+        <button id="draft-inspect">列出当前图纸视图</button>
+        <label>独立视图名<input id="draft-view" value="Profile"></label>
+        <button id="draft-profile">检查二维轮廓</button>
+        <p class="small">按单一闭合外轮廓沿 +Z 拉伸。所有内部完整圆按贯穿孔处理，无法区分盲孔或台阶。</p>
+        <label>拉伸厚度 mm<input id="draft-depth" type="number" min="0" max="10000" step="any"></label>
+        <button id="draft-rebuild" class="primary">新建等厚零件</button>
+      </div>
+      <div id="draft-result" role="status"></div>
+    </details>
     <div id="watch-status" class="small"></div>
     <div id="model-facts" role="status"></div>
     <img id="model-image" alt="当前 CATIA 视图" hidden>
@@ -93,10 +113,19 @@ SUCCEEDED 表示步骤正常返回；
     </div>
     <div>
       <h3>02　选择标注方式</h3>
-      <div class="control-row"><button data-tab="note">批注</button><button data-tab="datum">基准</button><button data-tab="dimension">尺寸</button></div>
+      <div class="control-row"><button data-tab="note">批注</button><button data-tab="datum">基准</button><button data-tab="dimension">尺寸</button><button data-tab="dfm">DFM</button></div>
       <div id="pmi-note">
         <textarea id="pmi-text" maxlength="240" aria-label="批注内容" placeholder="输入批注内容，按 Enter 提交原生批注"></textarea>
         <p>本地批注随选择集保存。三维批注直接写入零件，整张草图等不支持的对象请用本地批注。</p>
+      </div>
+      <div id="pmi-dfm" hidden>
+        <label>问题编号<input id="dfm-id" maxlength="28" placeholder="例如 DRILL-01"></label>
+        <label>等级<select id="dfm-level"><option value="warning">警告</option><option value="error">严重</option><option value="info">提示</option></select></label>
+        <label>检查规则<select id="dfm-rule"><option value="">手动工艺意见</option><option value="diameter">最小直径</option><option value="radius">最小半径</option><option value="gap">两对象最小距离</option></select></label>
+        <label>工艺下限 mm<input id="dfm-min" type="number" min="0" step="any"></label>
+        <textarea id="dfm-text" maxlength="155" aria-label="工艺建议" placeholder="填写工艺问题与修改建议"></textarea>
+        <p>规则通过时不写入。批注记录当前测量值，修改模型后请重新检查。</p>
+        <div class="control-row"><button id="dfm-check">仅检查</button><button id="dfm-list">读取 DFM</button></div>
       </div>
       <div id="pmi-datum" hidden><label>基准代号<input id="pmi-letter" value="A" maxlength="3"></label></div>
       <div id="pmi-dimension" hidden>

@@ -14,17 +14,24 @@ def definition():
     return {"name": "catia_pmi", "description": (
         "Use selection for native CATIA selected references, then pass the exact token to note, datum, "
         "diameter, radius, distance or measure. browse/pick replace selection. list reads FT&A. "
+        "dfm_check previews a minimum diameter, radius or gap rule in mm. dfm writes a native FT&A "
+        "issue (issue_id, severity, text, optional rule and minimum_mm) unless the rule passes. "
+        "dfm_list reads native issue texts. "
         "sketch creates an editable planar sketch from segments in mm. Writes are not saved automatically."),
         "inputSchema": {"type": "object", "required": ["document_id", "action"], "additionalProperties": False,
             "properties": {
                 "document_id": {"type": "string", "minLength": 1},
                 "action": {"enum": ["selection", "browse", "pick", "note", "datum", "diameter", "radius",
-                                    "distance", "measure", "list", "sketch"]},
+                                    "distance", "measure", "list", "sketch", "dfm_check", "dfm", "dfm_list"]},
                 "kind": {"enum": ["face", "edge", "vertex", "feature", "sketch", "construction"]},
                 "labels": {"type": "array", "items": {"type": "string", "minLength": 1},
                            "minItems": 1, "maxItems": 8, "uniqueItems": True},
                 "token": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
                 "text": {"type": "string", "maxLength": 240},
+                "issue_id": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,28}$"},
+                "severity": {"enum": ["info", "warning", "error"]},
+                "rule": {"enum": ["diameter", "radius", "gap"]},
+                "minimum_mm": {"type": "number", "exclusiveMinimum": 0, "maximum": 100000},
                 "semantic": {"type": "boolean"},
                 "x": number, "y": number,
                 "tolerance": {"type": "number", "exclusiveMinimum": 0, "maximum": 1000},
@@ -176,6 +183,69 @@ def describe(note):
     return data
 
 
+DFM = re.compile(r"^\[DFM:([A-Za-z0-9_-]{1,28}):(info|warning|error)\] ")
+
+
+def dfm_check(doc, args, refs):
+    rule = args.get("rule")
+    limit = args.get("minimum_mm")
+    if rule not in ("diameter", "radius", "gap") or limit is None or not math.isfinite(limit) or limit <= 0:
+        return reject("A rule and a positive minimum_mm are required")
+    if len(refs) != (2 if rule == "gap" else 1):
+        return reject("Choose two objects for gap or a single circle/cylinder for diameter or radius")
+    metric = doc.GetWorkbench("SPAWorkbench").GetMeasurable(refs[0])
+    if rule == "gap":
+        actual = metric.GetMinimumDistance(refs[1])
+    else:
+        if metric.GeometryName not in (4, 9):
+            return reject("Expected circle or cylinder")
+        actual = metric.Radius * (2 if rule == "diameter" else 1)
+    if not math.isfinite(actual) or actual < 0:
+        return reject("Invalid native measurement")
+    return {"ok": True, "rule": rule, "actual_mm": actual, "minimum_mm": limit,
+            "passes": actual >= limit or math.isclose(actual, limit, abs_tol=1e-8, rel_tol=1e-10),
+            "written": False}
+
+
+def issue_rows(sets):
+    for i in range(1, sets.Count + 1):
+        notes = sets.Item(i).Annotations
+        for j in range(1, notes.Count + 1):
+            note = notes.Item(j)
+            if "text" not in note.Type.lower():
+                continue
+            row = describe(note)
+            tag = DFM.match(row.get("text", ""))
+            if tag:
+                yield {**row, "set": i, "issue_id": tag[1], "severity": tag[2]}
+
+
+def dfm(doc, args, refs):
+    metric = {}
+    if args["action"] == "dfm_check" or "rule" in args or "minimum_mm" in args:
+        metric = dfm_check(doc, args, refs)
+        if not metric["ok"] or args["action"] == "dfm_check" or metric["passes"]:
+            return metric
+    issue = args.get("issue_id", "")
+    severity = args.get("severity", "warning")
+    text = args.get("text", "").strip()
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,28}", issue) or not text:
+        return reject("Provide an issue ID and manufacturing recommendation")
+    if any(r["issue_id"] == issue for r in issue_rows(doc.Part.AnnotationSets)):
+        return reject("DFM ID already exists. Read dfm_list first")
+    header = f"[DFM:{issue}:{severity}] "
+    if metric:
+        header += f"{metric['rule']} {metric['actual_mm']:.10g} < {metric['minimum_mm']:.10g} mm | "
+    if len(header + text) > 240:
+        return reject("Please shorten the DFM note to 240 characters including its prefix")
+    result = pmi(doc, {**args, "action": "note", "text": header + text})
+    if not result.get("ok"):
+        return result
+    if not result.get("supports"):
+        return reject("Native text exists without verified support. Inspect the annotation set.")
+    return {**metric, **result, "issue_id": issue, "severity": severity, "written": True}
+
+
 def pmi(doc, args):
     action = args["action"]
     part = doc.Part
@@ -186,6 +256,10 @@ def pmi(doc, args):
     if action == "sketch":
         return sketch(part, args)
     sets = part.AnnotationSets
+    if action == "dfm_list":
+        rows = list(issue_rows(sets))
+        start = args.get("offset", 0)
+        return {"ok": True, "items": rows[start:start+args.get("limit", 20)], "count": len(rows)}
     if action == "list":
         start = args.get("offset", 0)
         end = start + args.get("limit", 20)
@@ -201,6 +275,8 @@ def pmi(doc, args):
     if not selection.get("count") or selection["token"] != args.get("token"):
         return reject("Selection changed or empty. Read the current selection first")
     refs = [reference(doc, doc.Selection.Item2(i+1)) for i in range(selection["count"])]
+    if action in ("dfm_check", "dfm"):
+        return dfm(doc, args, refs)
     if action == "measure":
         if len(refs) > 2:
             return reject("Select one or two objects")

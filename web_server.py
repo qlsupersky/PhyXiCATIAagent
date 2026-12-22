@@ -93,6 +93,8 @@ def create_server(backend, port=0, token=None):
                     result = backend.observe(body.get('capture') is True)
                 elif route == '/api/review' and getattr(backend, 'mode', None) == 'direct':
                     result = backend.review(body)
+                elif route == '/api/drafting' and getattr(backend, 'mode', None) == 'direct':
+                    result = backend.drafting(body)
                 elif route == '/api/pmi' and getattr(backend, 'mode', None) == 'direct':
                     result = backend.pmi(body)
                 elif route == '/api/radial' and getattr(backend, 'mode', None) == 'direct':

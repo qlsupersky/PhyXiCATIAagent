@@ -174,6 +174,7 @@ $('capture').onclick = () => observeModel(true);
 let modelPath, pageOffset=0, pendingWatch=false, watchController;
 const planes=new Map();
 function bindModel(state) {
+  bindDrawing(state);
   const next=state.document?.type==='CATPart' ? state.document_id : null;
   $('native-review').hidden=!next;
   if(next===modelPath)return;
@@ -296,3 +297,55 @@ setInterval(()=>{
   observeModel(!$('model-image').hidden);
 },1000);
 poll();
+
+
+let draftingPath = null;
+function bindDrawing(state) {
+  const type=state.document?.type;
+  const path=state.document_id;
+  if(draftingPath!==path){
+    $('draft-depth').value='';
+    $('draft-view').value='Profile';
+  }
+  draftingPath=path && /\.(CATPart|CATDrawing)$/i.test(path) ? path : null;
+  $('draft-source').textContent=draftingPath || '请读取已保存的 CATPart 或 CATDrawing';
+  $('draft-part').hidden=!draftingPath || type!=='CATPart';
+  $('draft-sheet').hidden=!draftingPath || type!=='CATDrawing';
+}
+function draft(actionName){
+  if(busy||requestBusy||!draftingPath)return;
+  const args={document_id:draftingPath,action:actionName};
+  const result=$('draft-result');
+  if(['project','flatten'].includes(actionName)){
+    args.plane=$('draft-plane').value.toLowerCase();
+    args.pdf=$('draft-pdf').checked;
+    args.dfm_index=$('draft-dfm').checked;
+    if(actionName==='flatten')args.dimensions=$('draft-dims').checked;
+  }
+  if(['profile','rebuild'].includes(actionName)){
+    args.view_name=$('draft-view').value.trim();
+    if(!args.view_name){result.textContent='请输入独立二维视图名称';return;}
+    if(actionName==='rebuild'){
+      args.thickness_mm=Number($('draft-depth').value);
+      if(!(args.thickness_mm>0)){result.textContent='请明确输入拉伸厚度';return;}
+    }
+  }
+  return action(async()=>{
+    result.textContent='正在处理，请勿切换 CATIA 文档…';
+    try{
+      const r=await api('drafting',args);
+      if(actionName==='inspect'){
+        result.textContent=r.sheet+' · '+r.views.map(v=>v.name+'（'+(v.linked?'关联':'独立')+'，'+v.dimensions+' 个尺寸）').join(' / ');
+      }else if(actionName==='profile'){
+        result.textContent='外轮廓 '+r.outer.length+' 段 · '+r.holes.length+' 个圆孔 · 净面积 '+r.area_mm2.toFixed(3)+' mm²';
+      }else{
+        result.textContent='已保存 '+r.document_id+(r.pdf?' 及 '+r.pdf:'')+
+          (r.volume_mm3!=null?' · 体积 '+r.volume_mm3.toFixed(3)+' mm³':'')+'。请重新读取模型。';
+        bindModel({});
+      }
+    }catch(e){result.textContent=e.message+'。请检查当前文档和输出文件，未自动重发。';}
+  });
+}
+for(const [id,op] of Object.entries({project:'project',flat:'flatten',inspect:'inspect',profile:'profile',rebuild:'rebuild'})){
+  $('draft-'+id).onclick=()=>draft(op);
+}

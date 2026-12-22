@@ -1,6 +1,7 @@
 """Optional CATIA-Conn native review actions. Run only inside the adapter's STA plan."""
 import math
 import catia_pmi
+import catia_drafting
 
 
 def reject(message):
@@ -12,8 +13,8 @@ class NativeReview:
         self.connection = connection
 
     def get_tool_definitions(self):
-        return [catia_pmi.definition(), {"name": "catia_review",
-                 "description": ("Saved CATPart only. activate switches to the exact open path. "
+        return [catia_drafting.definition(), catia_pmi.definition(), {"name": "catia_review",
+                 "description": ("Saved CATPart operations. activate supports an exact open CATPart or CATDrawing path. "
                                  "geoset_visibility uses feature and visible. annotations reads counts. "
                                  "Read selection or clip. faces replaces selection with "
                                  "main body faces, then clears it. highlight uses exact feature or "
@@ -38,22 +39,25 @@ class NativeReview:
                 }}}]
 
     def execute(self, name, args):
+        if name == "catia_drafting":
+            return catia_drafting.execute(self.connection.app, args)
         action = args["action"]
         if action == "activate":
             docs = self.connection.app.Documents
             hits = [docs.Item(i) for i in range(1, docs.Count+1)
                     if docs.Item(i).FullName == args["document_id"] and docs.Item(i).Path
-                    and docs.Item(i).Name.lower().endswith(".catpart")]
+                    and docs.Item(i).Name.lower().endswith((".catpart", ".catdrawing"))]
             if len(hits) != 1:
-                return reject("Need one exact open CATPart")
+                return reject("Need one exact open CATPart or CATDrawing")
             hits[0].Activate()
+            if self.connection.app.ActiveDocument.FullName != args["document_id"]:
+                return reject("Activation did not switch to the requested document")
+            return {"ok": True, "path": hits[0].FullName}
         doc = self.connection.app.ActiveDocument
         if not doc.Path or doc.FullName != args["document_id"] or not doc.Name.lower().endswith(".catpart"):
             return reject("Expected the exact active saved CATPart")
         if name == "catia_pmi":
             return catia_pmi.pmi(doc, args)
-        if action == "activate":
-            return {"ok": True, "path": doc.FullName}
         viewer = self.connection.app.ActiveWindow.ActiveViewer
         if action == "clip":
             if "mode" in args:
@@ -140,21 +144,14 @@ class NativeReview:
                 result.update(ok=False, message="Color assigned but RGB verification failed")
             sel.Clear()
         if action == "annotate":
-            sets = part.AnnotationSets
-            if sets.Count > 1:
-                return reject("Ambiguous annotation set")
-            aset = sets.Item(1) if sets.Count else sets.Add("ISO")
-            if not aset.TPSViews.Count:
-                plane = part.CreateReferenceFromObject(part.OriginElements.PlaneXY)
-                aset.TPSViewFactory.CreateView(plane, 0)
-            surf = part.UserSurfaces.Generate(ref)
-            note = aset.AnnotationFactory.CreateText(surf)
-            text = note.Text()
-            text.Text = args["text"]
-            note.SetXY(30.0, 25.0)
-            note.ModifyVisu()
-            result.update(text=text.Text, count=aset.Annotations.Count)
-            sel.Clear()
+            try:
+                snapshot = catia_pmi.selected(doc)
+                if not snapshot.get("ok"):
+                    return snapshot
+                return {**catia_pmi.pmi(doc, {"action":"note", "text":args["text"],
+                        "token":snapshot["token"], "x":30., "y":25.}), "label":label}
+            finally:
+                sel.Clear()
         viewer.Update()
         return result
 

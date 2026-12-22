@@ -136,11 +136,20 @@ def server(conn):
         return await conn.trace_face(document_id, before, after, face_id)
 
     @mcp.tool()
+    async def drafting(document_id: str, action: Literal["project", "flatten", "inspect", "profile", "rebuild"],
+                       options: dict | None = None) -> dict:
+        """Project CATPart to linked views or flatten into a separate isolated view. Inspect active sheet.
+        Profile/rebuild require view_name. Rebuild requires explicit thickness_mm and treats circles as
+        through holes inside a single boundary. Optional new output_path. project/flatten support pdf."""
+        return await conn.drafting(document_id, action, **(options or {}))
+
+    @mcp.tool()
     async def native_pmi(document_id: str, action: Literal["selection", "comment", "note", "datum",
-                         "diameter", "radius", "distance", "measure", "list", "pick", "browse", "sketch"],
+                         "diameter", "radius", "distance", "measure", "list", "pick", "browse", "sketch", "dfm", "dfm_check", "dfm_list"],
                          options: dict | None = None) -> dict:
         """Read selection first. Supply its token in options for local comment, native note, datum,
         diameter, radius, distance or measure. list reads FT&A. browse/pick replace selection.
+        dfm_check verifies a minimum in mm. dfm writes a native FT&A issue. dfm_list reads issues.
         sketch writes planar geometry. Inspect catia_pmi schema for options. No automatic save."""
         return await conn.pmi(document_id, action, **(options or {}))
 
@@ -182,8 +191,17 @@ def server(conn):
         return await conn.stage(document_id, stage_id, expected_revision, steps)
 
     @mcp.tool()
-    def fta_query(document_id: str, kind: str | None = None, health: str | None = None) -> dict:
-        """Query connector-local reviews against the last sampled revision. Refresh with live_state."""
+    async def fta_query(document_id: str, kind: str | None = None, health: str | None = None,
+                        source: Literal["local", "native", "dfm"] = "local",
+                        offset: int = 0, limit: int = 20) -> dict:
+        """Use source=native for CATPart FT&A or dfm for its DFM issues, both paged.
+        Default local keeps the original offline review query with kind and health filters."""
+        if source != "local":
+            if kind or health or offset < 0 or not 1 <= limit <= 100:
+                raise ValueError("Native PMI accepts offset >= 0 and limit 1..100, no local filters")
+            result = await conn.pmi(document_id, "dfm_list" if source == "dfm" else "list",
+                                    offset=offset, limit=limit)
+            return {**result, "source": source}
         items = conn.state.query(document_id, kind)
         return {"items": [i for i in items if not health or i.get("health") == health]}
 

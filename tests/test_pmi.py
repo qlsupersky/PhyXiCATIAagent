@@ -98,6 +98,47 @@ class PMITest(unittest.TestCase):
                 for target in DIRECTIONS.values():
                     self.assertEqual(release_action(trigger, target, duration), target)
 
+    def test_dfm_stale(self):
+        result = pmi.pmi(self.doc,dict(action="dfm",token="stale",text="check",issue_id="A"))
+        self.assertFalse(result["ok"])
+        self.doc.Part.AnnotationSets.Add.assert_not_called()
+
+    def test_dfm_pass_and_preview(self):
+        token = pmi.selected(self.doc)["token"]
+        self.doc.GetWorkbench.return_value.GetMeasurable.return_value = NS(GeometryName=9,Radius=3)
+        for rule,limit,passes,op in [("diameter",6,True,"dfm"),("radius",2,True,"dfm"),
+                                     ("diameter",8,False,"dfm_check")]:
+            result=pmi.pmi(self.doc,dict(action=op,rule=rule,minimum_mm=limit,token=token))
+            self.assertEqual(result["passes"],passes)
+            self.assertFalse(result["written"])
+        self.doc.Part.AnnotationSets.Add.assert_not_called()
+
+    def test_dfm_gap(self):
+        m=self.doc.GetWorkbench.return_value.GetMeasurable.return_value
+        m.GetMinimumDistance.return_value=8
+        result=pmi.dfm_check(self.doc,{"rule":"gap","minimum_mm":9},["A","B"])
+        self.assertFalse(result["passes"])
+        self.assertEqual(result["actual_mm"],8)
+        m.GetMinimumDistance.assert_called_once_with("B")
+
+    def test_dfm_invalid(self):
+        for rule,limit in [("gap",1),("radius",float("nan")),("diameter",0),("depth",8)]:
+            self.assertFalse(pmi.dfm_check(self.doc,dict(rule=rule,minimum_mm=limit),["A"])["ok"])
+        self.doc.GetWorkbench.assert_not_called()
+
+    def test_dfm_duplicate(self):
+        sets=self.doc.Part.AnnotationSets
+        sets.Count=1
+        notes=sets.Item.return_value.Annotations
+        notes.Count=1
+        note=notes.Item.return_value
+        note.Type,note.SuperType="FTA_Text","FTA_NonSemantic"
+        note.Text.return_value.Text="[DFM:DRILL-01:warning] test"
+        self.assertEqual(pmi.pmi(self.doc,dict(action="dfm_list"))["items"][0]["issue_id"],"DRILL-01")
+        r=pmi.dfm(self.doc,dict(action="dfm",text="check",issue_id="DRILL-01"),["A"])
+        self.assertIn("already exists",r["message"])
+        self.doc.Part.UserSurfaces.Generate.assert_not_called()
+
     def test_radial(self):
         self.assertEqual(gesture(True, True, False), "key")
         self.assertEqual(gesture(True, False, True), "mouse")

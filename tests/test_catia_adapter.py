@@ -39,6 +39,18 @@ class AdapterContract(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(selected.structuredContent['tools'][0]['inputSchema'], self.server.original_schemas['catia_pad'])
         self.assertEqual(data['adapter']['version'], '0.7.0')
 
+    async def test_interactive_unified_catalog(self):
+        server = make_server(None, self.root, self.root / 'gate.sqlite', interactive=True)
+        try:
+            names = [item["name"] for item in server.catalog()["tools"]]
+            self.assertEqual(len(names),106)
+            self.assertEqual(len(set(names)),106)
+            self.assertTrue({"catia_drafting","catia_pmi","catia_review"} <= set(names))
+            server.validate_original("catia_drafting", {"document_id":"x","action":"project","pdf":True})
+            server.validate_original("catia_pmi", {"document_id":"x","action":"dfm_check","rule":"gap","minimum_mm":2})
+        finally:
+            await server.close()
+
     async def test_native_routes_require_exactly_one_mode(self):
         direct = dict(request_id='fresh', requirement='part', macro_ascii='ascii', checks={})
         prepared = dict(job_id='native-' + 'f' * 24, macro_ascii='ascii')

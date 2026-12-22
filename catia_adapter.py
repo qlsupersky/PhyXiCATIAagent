@@ -1,6 +1,7 @@
 """Optional upstream extension, with original tool names/STA routing retained."""
 import asyncio
 import hashlib
+import json
 import os
 from pathlib import Path
 import sys
@@ -48,7 +49,24 @@ def make_server(upstream=None, workspace=None, gate=None, interactive=False):
             if name in ('catia_save_document','catia_open_document') and args.get('file_path'):
                 # CATIA SaveAs on this V5 rejects Windows paths with / separators.
                 args['file_path'] = os.path.normpath(args['file_path'])
-            return super()._execute_tool(name, args)
+            result = super()._execute_tool(name, args)
+            # Upstream treats V5 drawings as Other/Unknown. Preserve the rest of the envelope.
+            if name in ("catia_get_active_document_info", "catia_list_documents") and not result.isError:
+                for block in result.content:
+                    if block.type != "text":
+                        continue
+                    try:
+                        payload = json.loads(block.text)
+                    except ValueError:
+                        continue
+                    changed = False
+                    for doc in payload if isinstance(payload, list) else [payload]:
+                        if isinstance(doc, dict) and str(doc.get("name", "")).lower().endswith(".catdrawing"):
+                            doc["type"] = "CATDrawing"
+                            changed = True
+                    if changed:
+                        block.text = json.dumps(payload, ensure_ascii=False)
+            return result
 
         def validate_original(self, name, args):
             if name not in self.original_schemas: raise ValueError('Unknown original CATIA tool: ' + name)

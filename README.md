@@ -1,6 +1,8 @@
 # PhyXiCATIAagent
 
-**[统一 MCP · catia-v5 配置与迁移](docs/SECOND-MCP.md)**　交互模式共 105 项工具。原生建模和几何操作共用一个服务。PTC 统一调用 `tools.catia_v5`。
+**[统一 MCP · catia-v5 配置与迁移](docs/SECOND-MCP.md)**　交互模式共 106 项工具。原生建模和几何操作共用一个服务。PTC 统一调用 `tools.catia_v5`。
+
+[工程图、二维轮廓回建与原生 DFM 批注](code_mode/DRAFTING-DFM.md)
 
 **[CATIA-Conn 独立连接器 · 安装、脚本示例与实测](code_mode/CATIA-CONN.md)**
 

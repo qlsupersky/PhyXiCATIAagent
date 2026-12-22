@@ -165,6 +165,7 @@ class DirectWeb:
             if capture and snapshot["document_id"]:
                 image = self.runtime.wait(conn.capture(snapshot["document_id"]))
                 snapshot["jpeg"] = base64.b64encode(image).decode("ascii")
+            self.connected = True
             return snapshot
 
     def radial_document(self):
@@ -175,11 +176,17 @@ class DirectWeb:
                 raise ConnectorError("请先激活已保存的 CATPart")
             return path
 
+    def drafting(self, body):
+        with self.guard:
+            self._free()
+            options = {k: body[k] for k in ("view_name", "plane", "pdf", "thickness_mm", "dfm_index", "dimensions") if k in body}
+            return self.runtime.wait(self.runtime.connector.drafting(body["document_id"], body["action"], **options))
+
     def pmi(self, body):
         with self.guard:
             self._free()
             options = {key: body[key] for key in ("token", "text", "x", "y", "kind", "labels", "semantic",
-                       "plane", "shapes", "offset", "limit", "tolerance") if key in body}
+                       "plane", "shapes", "offset", "limit", "tolerance", "issue_id", "severity", "rule", "minimum_mm") if key in body}
             return self.runtime.wait(self.runtime.connector.pmi(body["document_id"], body["action"], **options))
 
     def review(self, body):

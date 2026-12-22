@@ -7,7 +7,7 @@
 1. 按 [上游说明](https://github.com/daiemon12/catia-v5-mcp-server) 安装 Python 3.12 虚拟环境和依赖。本分支验证的上游提交为 `ae47bbf6353cf16bda78e23640db6012de890471`，依赖包括 pywin32、jsonschema 和 MCP SDK。独立部署上游源码。原生建模还使用 Windows .NET Framework 64 位编译器和本项目的 `bridge/NativeModeling.cs`。
 2. 将[单服务配置示例](../examples/opencode-mcp.example.json)中路径换成本机绝对路径。使用上游环境的 Python 运行本仓库的 `catia_adapter.py --upstream <上游源码目录> --interactive`。保留原工作目录和执行门路径，历史任务仍在原工作目录的 `native-modeling/jobs`。
 3. 旧操作结束后，用该项替换原两个本地 MCP 注册，保留其他 MCP 和模型配置。重启客户端或重新连接。直接 MCP 客户端用 `tools/list` 查看目录。PTC 用户按[安装说明](../code_mode/README.md)更新配置，用 `python code_mode/conn_call.py health` 检查后端。外层 `catia-code` 仍只提供程序提交、状态和目录三个入口。
-4. 交互模式应返回 `{"catia-v5":105}`。包括 98 个上游工具、3 个计划工具、2 个原生建模工具和 2 个交互工具。关闭交互模式时不加载 `catia_review` 和 `catia_pmi`，剩 103 个。注册重名会中止启动。
+4. 交互模式应返回 `{"catia-v5":106}`。包括 98 个上游工具、3 个计划工具、2 个原生建模工具和 3 个交互工具。关闭交互模式时不加载 `catia_review`、`catia_pmi` 和 `catia_drafting`，剩 103 个。注册重名会中止启动。
 
 ## 调用对照
 

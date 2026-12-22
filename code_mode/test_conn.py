@@ -57,10 +57,21 @@ class ConnectorTests(unittest.IsolatedAsyncioTestCase):
         mcp = server(self.conn)
         names = {tool.name for tool in await mcp.list_tools()}
         self.assertTrue({"health", "capture_view", "live_brep", "operation_script_exec",
-                         "update_measurement_tolerance", "stage_run"} <= names)
+                         "update_measurement_tolerance", "stage_run", "drafting", "native_pmi"} <= names)
         self.assertEqual(len(await mcp.list_resources()), 2)
         self.assertEqual((await self.conn.health())['backends'], {'catia-v5': 8})
         self.assertFalse(self.calls)
+
+    async def test_fta_sources(self):
+        from unittest.mock import AsyncMock
+        mcp = server(self.conn)
+        self.conn.pmi = AsyncMock(return_value={"ok":True,"count":0,"items":[]})
+        for src, op in [("native","list"),("dfm","dfm_list")]:
+            await mcp.call_tool("fta_query", {"document_id":DOC,"source":src})
+            self.conn.pmi.assert_awaited_with(DOC,op,offset=0,limit=20)
+        await self.conn.inspect(DOC)
+        await mcp.call_tool("fta_query",{"document_id":DOC})
+        self.assertEqual(self.conn.pmi.await_count,2)
 
     async def test_unified_guest_and_legacy_status(self):
         code = 'await tools.native_modeling.modeling_status({}); return Object.keys(tools);'

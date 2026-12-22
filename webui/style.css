@@ -38,3 +38,10 @@
   body:has(#cad-review:not([hidden])) {grid-template-columns: 180px minmax(350px, 1fr); grid-template-rows: 100vh auto}
   .inspector:has(#cad-review:not([hidden])) {display: block; grid-column: 1 / -1}
 }
+
+#draft-panel {border-block:1px solid #d8e3e6; padding:10px 0; margin:10px 0}
+#draft-panel summary {font-weight:600; cursor:pointer}
+#draft-panel label,#pmi-dfm label {display:block; margin:6px 0}
+#draft-source,#draft-result {font-size:12px; line-height:1.55; overflow-wrap:anywhere; margin:7px 0}
+#draft-result {color:#115f58}
+#dfm-text {width:100%; min-height:68px}
