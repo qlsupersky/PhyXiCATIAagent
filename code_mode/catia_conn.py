@@ -98,9 +98,9 @@ def server(conn):
 
     @mcp.tool()
     async def live_state(document_id: str | None = None, since_seq: int = 0,
-                         include_parameters: bool = False) -> dict:
-        """Sample active model, compare recorded snapshots, evaluate local reviews and return events."""
-        return await conn.live(document_id, since_seq, include_parameters)
+                         include_parameters: bool = False, auto_dfm: bool = False) -> dict:
+        """Sample active model, compare recorded snapshots, auto_dfm=True remeasures and updates managed FT&A notes on change."""
+        return await conn.live(document_id, since_seq, include_parameters, auto_dfm)
 
     @mcp.tool()
     async def live_brep(document_id: str, surface: str = "", offset: int = 0, limit: int = 40,
@@ -136,20 +136,20 @@ def server(conn):
         return await conn.trace_face(document_id, before, after, face_id)
 
     @mcp.tool()
-    async def drafting(document_id: str, action: Literal["project", "flatten", "inspect", "profile", "rebuild"],
+    async def drafting(document_id: str, action: Literal["project", "flatten", "inspect", "profile", "rebuild", "ortho", "analyze", "reconstruct", "entities"],
                        options: dict | None = None) -> dict:
-        """Project CATPart to linked views or flatten into a separate isolated view. Inspect active sheet.
+        """Project CATPart to linked views or flatten into a separate isolated view. Inspect active sheet. ortho produces isolated XY/XZ/YZ views with hidden lines and optional dimensions. analyze/reconstruct read those views instead of using a fixed thickness.
         Profile/rebuild require view_name. Rebuild requires explicit thickness_mm and treats circles as
-        through holes inside a single boundary. Optional new output_path. project/flatten support pdf."""
+        through holes inside a single boundary. Optional new output_path. project/flatten/ortho support pdf and dimensions. Check dimension_scope and limitation for extents-only results."""
         return await conn.drafting(document_id, action, **(options or {}))
 
     @mcp.tool()
     async def native_pmi(document_id: str, action: Literal["selection", "comment", "note", "datum",
-                         "diameter", "radius", "distance", "measure", "list", "pick", "browse", "sketch", "dfm", "dfm_check", "dfm_list"],
+                         "diameter", "radius", "distance", "measure", "list", "pick", "browse", "sketch", "dfm", "dfm_check", "dfm_list", "dfm_scan", "dfm_recheck"],
                          options: dict | None = None) -> dict:
         """Read selection first. Supply its token in options for local comment, native note, datum,
         diameter, radius, distance or measure. list reads FT&A. browse/pick replace selection.
-        dfm_check verifies a minimum in mm. dfm writes a native FT&A issue. dfm_list reads issues.
+        dfm_check verifies a minimum in mm. dfm writes a native FT&A issue. dfm_list reads issues. dfm_scan uses rules with minimum diameter/radius/gap. dfm_recheck remeasures tagged geometry. write defaults to false.
         sketch writes planar geometry. Inspect catia_pmi schema for options. No automatic save."""
         return await conn.pmi(document_id, action, **(options or {}))
 
@@ -186,7 +186,7 @@ def server(conn):
     @mcp.tool()
     async def stage_run(document_id: str, stage_id: str, expected_revision: int, steps: list[dict]) -> dict:
         """Append 1–28 native steps {id,tool,arguments,expect?} with path/revision guards.
-        Identical stage returns the earlier record. Changed inputs require a new stage. No rollback.
+        A successful new stage rechecks managed DFM notes without saving. Identical stage returns the earlier record. Changed inputs require a new stage. No rollback.
         """
         return await conn.stage(document_id, stage_id, expected_revision, steps)
 

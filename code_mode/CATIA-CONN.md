@@ -63,8 +63,8 @@ python code_mode/conn_call.py operation_script_exec --trusted-python --request-i
 | 工具 | 用途 |
 |---|---|
 | health、ptc_catalog | 检查单一 catia-v5 后端。交互适配器共 106 项工具 |
-| drafting | [CATPart 关联工程图、独立轮廓、等厚回建与 DFM](DRAFTING-DFM.md) |
-| native_pmi | [选中对象批注、原生尺寸与基准、PMI 读回、快捷菜单及自定义草图](PMI.md)，DFM 用 dfm_check、dfm、dfm_list |
+| drafting | [关联工程图、自动尺寸布局、独立三视图回建与 DFM 复检](DRAFTING-DFM.md) |
+| native_pmi | [选中对象批注、原生尺寸与基准、PMI 读回、快捷菜单及自定义草图](PMI.md)，DFM 支持 dfm_check、dfm、dfm_list、dfm_scan 及 dfm_recheck |
 | native_faces、pin_face、locate_face | 分页读取主实体原生面，验证并保存标签，再按文档和标签精确查找并高亮 |
 | trace_face | 对比同一路径的两次 live_brep 快照，测量原有面的重合、分裂或合并区域 |
 | operation_script_exec、operation_status | 运行脚本、轮询状态、获取执行反馈 |

@@ -148,6 +148,31 @@ class ConnectorTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(state.lineage(DOC, "height")["observations"][-1]["values"], [12, 15])
         self.assertEqual(State(self.engine.root).read(DOC)["revision"], record["new_revision"])
 
+    async def test_recheck_scoped_to_path_and_revision(self):
+        from unittest.mock import AsyncMock
+        self.conn.pmi = AsyncMock(return_value={"statuses":{"pass":1},"updated":1})
+        self.assertNotIn("dfm",await self.conn.live(DOC,auto_dfm=DOC+".other"))
+        first=await self.conn.live(DOC,auto_dfm=DOC)
+        self.assertEqual(first["dfm"]["updated"],1)
+        self.assertTrue((await self.conn.live(DOC,auto_dfm=True))["dfm"]["cached"])
+        self.conn.pmi.assert_awaited_once_with(DOC,"dfm_recheck",write=True,limit=100)
+        await self.conn.refresh_dfm(dict(document_id=DOC,revision=first["revision"]+1))
+        self.assertEqual(self.conn.pmi.await_count,2)
+        self.assertIsNone(await self.conn.refresh_dfm(dict(document_id="sample.CATDrawing")))
+
+    async def test_delayed_stage_only_rechecks_once(self):
+        from unittest.mock import AsyncMock,Mock
+        self.engine.status=Mock(return_value={"status":"NOT_FOUND"})
+        self.engine.start=AsyncMock(return_value={"status":"RUNNING"})
+        self.engine.wait_status=AsyncMock(side_effect=[{"status":"RUNNING"},{"status":"SUCCEEDED"}])
+        self.engine.catalog=AsyncMock(return_value={"tools":[{"name":"catia_pmi"}]})
+        self.conn.inspect=AsyncMock(side_effect=[{"revision":1},{"revision":2,"document_id":DOC}])
+        self.conn.refresh_dfm=AsyncMock(return_value={"updated":1})
+        r=await self.conn.stage(DOC,"slow",1,[{"id":"u","tool":"catia_update_part"}])
+        self.assertEqual(r["dfm"]["updated"],1)
+        self.engine.start.assert_awaited_once()
+        self.conn.refresh_dfm.assert_awaited_once()
+
     async def test_stage_cannot_switch_document(self):
         with self.assertRaisesRegex(ValueError, "in-document"):
             await self.conn.stage(DOC, "edit", 1, [{"id": "switch", "tool": "catia_open_document"}])

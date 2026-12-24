@@ -54,10 +54,13 @@ class ConnectorEngine(Engine):
             if tool.startswith(("catia_get_", "catia_list_", "catia_connect", "catia_screenshot",
                                 "catia_export", "modeling_status", "catia_plan_catalog", "catia_plan_status")):
                 continue
-            if tool == "catia_drafting" and intent["arguments"]["action"] in ("inspect", "profile"):
+            if tool == "catia_drafting" and intent["arguments"]["action"] in ("inspect", "profile", "analyze", "entities"):
                 continue
             if tool == "catia_review" and intent["arguments"]["action"] in ("selection", "faces", "clip", "annotations"):
                 continue
+            if tool == "catia_pmi" and intent["arguments"]["action"] in ("dfm_scan", "dfm_recheck"):
+                if not intent["arguments"].get("write") or intent["arguments"]["action"] == "dfm_recheck":
+                    continue
             if tool == "catia_pmi" and intent["arguments"]["action"] in ("selection", "measure", "list", "browse", "dfm_list", "dfm_check"):
                 continue
             state = State(self.root)
@@ -105,6 +108,7 @@ class Connector:
         self.assets = engine.root / "conn-assets"
         self.assets.mkdir(exist_ok=True)
         self.lock = asyncio.Lock()
+        self.dfm_seen = {}
 
     async def health(self):
         names = {}
@@ -175,12 +179,29 @@ if (document.type === 'CATPart') {
             self.state.record(doc, snapshot)
             return self.state.read(doc)
 
-    async def live(self, doc=None, since=0, include_parameters=False):
+    async def refresh_dfm(self, snapshot):
+        doc = snapshot["document_id"]
+        if not doc.lower().endswith(".catpart") or not ntpath.isabs(doc):
+            return None
+        previous = self.dfm_seen.get(doc)
+        if previous and previous[0] == snapshot["revision"]:
+            return {**previous[1], "cached": True}
+        result = await self.pmi(doc, "dfm_recheck", write=True, limit=100)
+        if not result.get("errors"):
+            self.dfm_seen[doc] = (snapshot["revision"], result)
+        with self.state.transaction() as db:
+            self.state.emit(db, doc, "dfm_rechecked", {"revision":snapshot["revision"],
+                            "statuses":result["statuses"], "updated":result["updated"]})
+        return result
+
+    async def live(self, doc=None, since=0, include_parameters=False, auto_dfm=False):
         if not doc:
             doc = (await self.context())["document_id"]
         if not doc:
             return {"document_id": None, "events": []}
         snapshot = await self.inspect(doc)
+        if auto_dfm is True or auto_dfm == doc:
+            snapshot["dfm"] = await self.refresh_dfm(snapshot)
         if not include_parameters:
             snapshot.pop("parameters")
         events = self.state.events(since, doc)
@@ -247,11 +268,11 @@ await v5.catia_export({format:'step', file_path:""" + canonical(str(step)) + "})
 
     async def drafting(self, doc, action, **options):
         """Drafting may switch documents. The adapter verifies both paths inside the shared gate."""
-        if set(options) - {"output_path", "plane", "view_name", "thickness_mm", "pdf", "dfm_index", "dimensions"}:
+        if set(options) - {"output_path", "plane", "view_name", "thickness_mm", "pdf", "dfm_index", "dimensions", "view_names"}:
             raise ValueError("Unknown drafting option")
         args = {**options, "action": action, "document_id": doc}
-        if action in ("project", "flatten", "rebuild") and not args.get("output_path"):
-            suffix = ".CATPart" if action == "rebuild" else ".CATDrawing"
+        if action in ("project", "flatten", "rebuild", "ortho", "reconstruct") and not args.get("output_path"):
+            suffix = ".CATPart" if action in ("rebuild","reconstruct") else ".CATDrawing"
             args["output_path"] = str(self.assets / (action + "-" + uuid.uuid4().hex[:12] + suffix))
         code = START + "await v5.catia_drafting(" + canonical(args) + "); return true;"
         return unpack(await self.probe(code), "catia_drafting")
@@ -262,6 +283,8 @@ await v5.catia_export({format:'step', file_path:""" + canonical(str(step)) + "})
                 {**kwargs, "document_id": doc, "action": action})
         record = await self.probe(guarded(doc, "await v5.catia_pmi(" + canonical(args) + ");"))
         result = unpack(record, "catia_pmi")
+        if action == "dfm" or (action in ("dfm_scan","dfm_recheck") and kwargs.get("write")):
+            self.dfm_seen.pop(doc,None)
         if local:
             text = kwargs.get("text", "").strip()
             if not text or len(text) > 240 or not result["count"] or result["token"] != kwargs.get("token"):
@@ -341,14 +364,20 @@ return {revision:stageRevision, steps:run.data.plan.results.length};
             if current["revision"] != revision:
                 raise ValueError(f"Stale stage revision. Current revision {current['revision']}")
         state = await self.engine.start(request, source)
-        if state["status"] == "RUNNING":
+        # The submitting stage owns readback even if CAD takes several polling intervals.
+        duplicate = state.get("cached_no_dispatch") or prior["status"] != "NOT_FOUND"
+        while state["status"] == "RUNNING":
             state = await self.engine.wait_status(request, 20000)
-            if prior["status"] != "NOT_FOUND":
+            if duplicate:
                 state["cached_no_dispatch"] = True
+                break
         result = {"stage_id": stage_id, "operation_id": request, **state}
         if state["status"] == "SUCCEEDED" and not state.get("cached_no_dispatch"):
             try:
-                result["new_revision"] = (await self.inspect(doc))["revision"]
+                snapshot = await self.inspect(doc)
+                result["new_revision"] = snapshot["revision"]
+                if any(t["name"]=="catia_pmi" for t in (await self.engine.catalog("catia-v5",[]))["tools"]):
+                    result["dfm"] = await self.refresh_dfm(snapshot)
             except ValueError as error:
                 result["readback_error"] = str(error)
         return result

@@ -5,16 +5,19 @@ from pathlib import Path
 
 def definition():
     return {"name": "catia_drafting", "description": (
-        "Exact active saved document. project: CATPart to 3 linked orthographic views and an isometric view with optional PDF. "
+        "ortho: isolated XY/XZ/YZ with hidden lines, optional dimensions. analyze/reconstruct: "
+        "resolve axial steps, holes and windowed rims from independent views. Review dimension_scope and limitation for extents-only drawings. project: CATPart to 3 linked orthographic views and an isometric view with optional PDF. "
         "flatten: CATPart to separate isolated 2D front view. inspect: CATDrawing view inventory. "
         "profile: read a named non-generative 2D profile. rebuild: extrude that profile in a new CATPart "
         "using explicit thickness_mm. Never overwrite files or infer thickness."),
         "inputSchema": {"type": "object", "additionalProperties": False,
             "required": ["action", "document_id"], "properties": {
-                "action": {"enum": ["project", "flatten", "inspect", "profile", "rebuild"]},
+                "action": {"enum": ["project", "flatten", "inspect", "profile", "rebuild", "ortho", "analyze", "reconstruct", "entities"]},
+                "view_names": {"type":"array", "items":{"type":"string","minLength":1},
+                               "minItems":3,"maxItems":3,"uniqueItems":True},
                 "document_id": {"type": "string", "minLength": 1},
                 "output_path": {"type": "string", "minLength": 1},
-                "dimensions": {"type": "boolean", "description": "On flatten add sample native length and diameter dimensions for a simple profile"},
+                "dimensions": {"type": "boolean", "description": "Auto-place native dimensions. Project adds a separate isolated sheet."},
                 "dfm_index": {"type": "boolean", "description": "Copy a static native DFM ID index to the sheet"},
                 "pdf": {"type": "boolean"}, "view_name": {"type": "string", "minLength": 1},
                 "thickness_mm": {"type": "number", "exclusiveMinimum": 0, "maximum": 10000},
@@ -28,13 +31,17 @@ def require(condition, reason):
 
 def target_path(args):
     dest = Path(args.get("output_path", ""))
-    ext = ".catpart" if args["action"] == "rebuild" else ".catdrawing"
+    ext = ".catpart" if args["action"] in ("rebuild","reconstruct") else ".catdrawing"
     require(dest.is_absolute() and dest.suffix.lower() == ext and dest.parent.is_dir(),
             "Provide a new absolute " + ext + " path in an existing folder")
     require(not dest.exists() and not dest.is_symlink(), "Output already exists")
     if args.get("pdf"):
         pdf = dest.with_suffix(".pdf")
         require(not pdf.exists() and not pdf.is_symlink(), "PDF already exists")
+        if args["action"]=="project" and args.get("dimensions"):
+            for suffix in ("-views.pdf","-dimensions.pdf"):
+                other=dest.with_name(dest.stem+suffix)
+                require(not other.exists() and not other.is_symlink(),"Sheet PDF already exists")
     return dest
 
 
@@ -117,7 +124,8 @@ def project(source, args):
         front.Isolate()
         require(not front.IsGenerative() and front.GeometricElements.Count > 1, "Profile isolation failed")
         if args.get("dimensions"):
-            measurements = dimension_profile(front)
+            from catia_projections import layout
+            measurements = layout(front, (11,30,width-11,height-11))
     else:
         require(all(v.IsGenerative() for v in views), "Missing source link")
     main = sheet.Views.Item(1)
@@ -151,18 +159,30 @@ def execute(app, args):
     try:
         source = app.ActiveDocument
         action = args["action"]
-        drawing = action in ("inspect", "profile", "rebuild")
+        drawing = action in ("inspect", "profile", "rebuild", "analyze", "reconstruct", "entities")
         ext = ".catdrawing" if drawing else ".catpart"
         require(source.Path and source.FullName == args["document_id"] and source.Name.lower().endswith(ext),
                 "Expected exact active saved " + ext)
-        require(not args.get("dimensions") or action == "flatten", "Dimensions option requires flatten")
+        require(not args.get("dimensions") or action in ("flatten","ortho","project"), "Dimensions option requires drawing output")
+        import catia_projections as multi
+        if action == "entities":
+            return {"ok":True,**multi.entities(find_view(source,args.get("view_name")))}
+        if action == "analyze":
+            return {"ok": True, **multi.analyze(source, args)}
         if action == "inspect":
             return {"ok": True, **inventory(source)}
         if action == "profile":
             return {"ok": True, **read_profile(find_view(source, args.get("view_name")))}
         require(not args.get("pdf") or not drawing, "PDF requires a drawing output")
         dest = target_path(args)
-        if action == "rebuild":
+        if action == "ortho":
+            stage = "project"
+            doc, data = multi.ortho(source, args)
+        elif action == "reconstruct":
+            plan = multi.analyze(source, args)
+            stage = "rebuild"
+            doc, data = multi.build(app, plan)
+        elif action == "rebuild":
             depth = args.get("thickness_mm")
             require(depth and math.isfinite(depth) and 0 < depth <= 10000, "Specify extrusion thickness in mm")
             profile = read_profile(find_view(source, args.get("view_name")))
@@ -171,6 +191,11 @@ def execute(app, args):
         else:
             stage = "project"
             doc, data = project(source, args)
+            if action == "project" and args.get("dimensions"):
+                doc, detail = multi.ortho(source,args,doc)
+                data.update(dimension_sheet=detail["sheet"],measurements=detail["measurements"],
+                            dimension_scope=detail["dimension_scope"],limitation=detail["limitation"])
+                doc.Sheets.Item(1).Activate()
         stage = "save"
         require(not dest.exists(), "Destination changed")
         doc.SaveAs(str(dest))
@@ -179,9 +204,28 @@ def execute(app, args):
             stage = "export"
             pdf = dest.with_suffix(".pdf")
             require(not pdf.exists(), "PDF destination changed")
-            doc.ExportData(str(pdf), "pdf")
-            require(pdf.is_file() and pdf.read_bytes()[:5] == b"%PDF-", "Missing native PDF")
-            data["pdf"] = str(pdf)
+            # V5 can write either a multipage PDF or one file per sheet.
+            from tempfile import TemporaryDirectory
+            with TemporaryDirectory(dir=pdf.parent) as scratch:
+                temp=Path(scratch)/"drawing.pdf"
+                doc.ExportData(str(temp), "pdf")
+                files=list(Path(scratch).glob("*.pdf"))
+                if files==[temp]:
+                    pairs=[(temp,pdf)]
+                else:
+                    require(len(files)==doc.Sheets.Count==2,"Unexpected PDF sheet count")
+                    sizes=[p for p in files if p.stem.casefold().endswith("_dimensions")]
+                    require(len(sizes)==1,"Cannot identify the dimensions PDF")
+                    pairs=[(p,pdf.with_name(pdf.stem+("-dimensions.pdf" if p in sizes else "-views.pdf"))) for p in files]
+                    pairs.sort(key=lambda pair:pair[0] in sizes)
+                for src,target in pairs:
+                    with src.open("rb") as stream:
+                        require(stream.read(5)==b"%PDF-" and not target.exists() and not target.is_symlink(),
+                                "Missing PDF or occupied destination")
+                for src,target in pairs:
+                    src.rename(target)
+                data["pdfs"]=[str(p) for _,p in pairs]
+                data["pdf"]=data["pdfs"][0]
         return {"ok": True, "document_id": doc.FullName, **data}
     except ValueError as error:
         return {"ok": False, "code": "DRAFTING_REJECTED", "stage": stage, "message": str(error),
@@ -220,36 +264,6 @@ def read_profile(view):
     from profile_geometry import validate_profile
     profile = validate_profile(lines, circles)
     return {**profile, "scale": view.Scale, "view": view.Name, "units": "mm"}
-
-
-def dimension_profile(view):
-    """One native dimension per distinct length/diameter. Deliberately no position inference."""
-    from catia_mcp.tools.measurement import read_measurable_array
-    read_profile(view)
-    seen, measurements = set(), []
-    view.Activate()
-    geo = view.GeometricElements
-    for i in range(1, geo.Count+1):
-        elem = geo.Item(i)
-        kind = elem._oleobj_.GetTypeInfo().GetDocumentation(-1)[0]
-        if kind not in ("Circle2D", "Line2D") or elem.Construction:
-            continue
-        if kind == "Circle2D":
-            code, nominal = 9, 2 * elem.Radius
-        else:
-            coords = read_measurable_array(view.Application, elem, "GetEndPoints", 4)
-            code, nominal = 2, math.dist(coords[:2], coords[2:])
-        key = (code, round(nominal, 6))
-        if key in seen:
-            continue
-        seen.add(key)
-        dim = view.Dimensions.Add(code, [elem], [0., 0.], 3)
-        value = dim.GetValue().Value
-        require(math.isclose(value, nominal, abs_tol=1e-5), "Drawing dimension readback mismatch")
-        measurements.append({"type": "diameter" if code == 9 else "length", "value_mm": value})
-        if len(measurements) == 8:
-            break
-    return measurements
 
 
 def rebuild(app, profile, depth):

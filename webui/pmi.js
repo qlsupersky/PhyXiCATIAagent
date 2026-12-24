@@ -18,6 +18,7 @@
       done(r);
     }catch(err){
       controls.forEach(el=>{el.disabled=false;});
+      if(op==='dfm_scan'||op==='dfm_recheck')$('scan-output').textContent='未完成，详见下方错误信息';
       report(err.message+' · 请核对原生标注列表，避免重复写入。',true);
     }finally{working=false;}
   }
@@ -55,6 +56,9 @@
       shapes=[];
       $('pmi-text').value='';
       for(const field of ['dfm-id','dfm-text','dfm-min','dfm-rule']) $(field).value='';
+      $('scan-output').textContent='';
+      $('scan-rows').replaceChildren();
+      for(const rule of ['radius','gap','diameter'])$('scan-'+rule).value='';
       $('pmi-objects').replaceChildren();
     }
     doc=modelPath;
@@ -107,6 +111,39 @@
     const tol=r.tolerance?.[0]?'  (+'+r.tolerance[4]+' / '+r.tolerance[5]+')':'';
     return [r.name,r.type,r.text??r.datum??(r.value==null?'':number(r.value)+' mm'+tol)].join(' · ');
   }
+  function scan(write,refresh=false){
+    const rules={};
+    if(!refresh){
+      for(const k of ['diameter','radius','gap']){
+        const raw=$('scan-'+k).value;
+        if(!raw)continue;
+        if(!(Number(raw)>0&&Number(raw)<=100000))return report('下限应为 0 到 100000 之间的正数',true);
+        rules[k]=Number(raw);
+      }
+      if(!Object.keys(rules).length)return report('请填写至少一项工艺下限',true);
+    }
+    const body={write,limit:100};
+    if(!refresh)Object.assign(body,{rules,severity:$('dfm-level').value,text:$('dfm-text').value.trim()||'复核工艺下限及几何尺寸'});
+    $('scan-output').textContent='正在读取实体及标注…';
+    $('scan-rows').replaceChildren();
+    request(refresh?'dfm_recheck':'dfm_scan',body,r=>{
+      const s=r.statuses||{}, c=r.coverage;
+      const msg=refresh ? '已更新 '+r.updated+' 条 · 通过 '+(s.pass||0)+' · 未通过 '+(s.fail||0)+' · 待核对 '+(s.unresolved||0) :
+        c.Bodies+' 个实体容器 · '+c.Face+' 个面 · 异常 '+r.count+' 项 · 新增 '+r.written.length+' 条 · 待写 '+r.pending+' 条';
+      $('scan-output').textContent=msg+(r.items.length<r.count?'（显示前 100 项）':'')+(r.errors?.length?' · 有未测对象':'');
+      for(const row of r.items){
+        const state={pass:'通过',fail:'未通过',unresolved:'待核对'}[row.status]||(row.existing?'已有批注':'低于下限');
+        const rule={gap:'间距',radius:'半径',diameter:'直径'}[row.rule];
+        const label=(row.existing||row.issue_id)+' '+state+(rule?' · '+rule+' '+number(row.actual_mm)+' / 下限 '+row.minimum_mm+' mm':'');
+        const suffix=(row.previous_limit_mm!=null?' · 原批注下限 '+row.previous_limit_mm+' mm，未改写':'')+(row.reason?' · '+row.reason:'');
+        $('scan-rows').append(element('div',label+suffix,row.status==='pass'?'review-item':'review-error'));
+      }
+      report(msg);
+    });
+  }
+  $('scan-only').onclick=()=>scan(false);
+  $('scan-write').onclick=()=>scan(true);
+  $('scan-recheck').onclick=()=>scan(true,true);
   $('dfm-check').onclick=()=>apply('dfm_check');
   $('dfm-list').onclick=()=>request('dfm_list',{limit:100},r=>{
     $('pmi-records').replaceChildren(...r.items.map(n=>element('div',detail(n))));

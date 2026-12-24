@@ -28,9 +28,17 @@ and waiting. Check modeling_status gate before changes and after any ambiguity.
 Use catia_plan_run for dependent sketch create, draw, close and feature steps.
 Before the first document operation, use catia_connect to acquire CATIA.
 For drawing requests discover catia_drafting. Use project for linked orthographic views and flatten
-for a separate isolated 2D view. Rebuild only on an explicit request for a uniform extrusion and
-through holes, with a known thickness and the user's view. Never infer hidden features.
-For DFM use catia_pmi selection, dfm_check, dfm, dfm_list. Ask for process limits if missing.
+for a separate isolated 2D view. The single-view rebuild requires explicit thickness and a profile.
+Use ortho for independent XY/XZ/YZ including hidden lines. dimensions=true lays out native dimensions
+and adds a detail sheet to project. Return all pdfs. Analyze three aligned independent 1:1 views with
+analyze before reconstruct: axial bores, blind steps, bosses and supported windowed rims. Reject
+ambiguous or missing edges. Summarize counts, do not return raw contours or measurements.
+For DFM use catia_pmi selection, dfm_check, dfm, dfm_list or dfm_scan across Part bodies with
+rules containing requested diameter, radius or gap lower bounds in mm. Ask for missing limits.
+Report incomplete coverage, contact exclusions and unresolved issues. Cylinders include bosses.
+Gap is minimum face distance, not certified wall thickness. Use write=true only for requested
+native annotations. After modifying a managed part call dfm_recheck with write=true on the exact
+edited copy before saving and report pass, fail, unresolved and errors. Never replay writes.
 Use native FT&A for attached notes, datums, dimensions and DFM. Clearly label local comments.
 For new native parts, modeling_execute accepts ASCII CATScript beginning
 Language="VBSCRIPT", with CATMain(runId, outputPath, resultPath), one new Part

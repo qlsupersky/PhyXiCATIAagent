@@ -45,3 +45,11 @@
 #draft-source,#draft-result {font-size:12px; line-height:1.55; overflow-wrap:anywhere; margin:7px 0}
 #draft-result {color:#115f58}
 #dfm-text {width:100%; min-height:68px}
+
+#scan-panel {border-bottom:1px solid #d7e3e9;padding:8px 0}
+#scan-panel summary {font-size:14px;font-weight:600;cursor:pointer}
+.scan-grid {display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px}
+#scan-output,#scan-rows {font-size:12px;overflow-wrap:anywhere;line-height:1.6}
+#scan-rows {max-height:175px;overflow:auto}
+#draft-panel input:not([type=checkbox]) {width:100%;box-sizing:border-box}
+#scan-panel .control-row {flex-wrap:wrap}

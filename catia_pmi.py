@@ -16,13 +16,14 @@ def definition():
         "diameter, radius, distance or measure. browse/pick replace selection. list reads FT&A. "
         "dfm_check previews a minimum diameter, radius or gap rule in mm. dfm writes a native FT&A "
         "issue (issue_id, severity, text, optional rule and minimum_mm) unless the rule passes. "
-        "dfm_list reads native issue texts. "
+        "dfm_list reads native issue texts. dfm_scan accepts rules with diameter, radius and/or gap "
+        "minimums in mm. dfm_recheck remeasures managed FT&A records. Both default to write=false. "
         "sketch creates an editable planar sketch from segments in mm. Writes are not saved automatically."),
         "inputSchema": {"type": "object", "required": ["document_id", "action"], "additionalProperties": False,
             "properties": {
                 "document_id": {"type": "string", "minLength": 1},
                 "action": {"enum": ["selection", "browse", "pick", "note", "datum", "diameter", "radius",
-                                    "distance", "measure", "list", "sketch", "dfm_check", "dfm", "dfm_list"]},
+                                    "distance", "measure", "list", "sketch", "dfm_check", "dfm", "dfm_list", "dfm_scan", "dfm_recheck"]},
                 "kind": {"enum": ["face", "edge", "vertex", "feature", "sketch", "construction"]},
                 "labels": {"type": "array", "items": {"type": "string", "minLength": 1},
                            "minItems": 1, "maxItems": 8, "uniqueItems": True},
@@ -31,6 +32,11 @@ def definition():
                 "issue_id": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,28}$"},
                 "severity": {"enum": ["info", "warning", "error"]},
                 "rule": {"enum": ["diameter", "radius", "gap"]},
+                "max_notes": {"type":"integer","minimum":1,"maximum":100},
+                "rules": {"type":"object","minProperties":1,"additionalProperties":False,
+                          "properties": {k: {"type":"number","exclusiveMinimum":0,"maximum":100000}
+                                         for k in ("diameter","radius","gap")}},
+                "write": {"type":"boolean"},
                 "minimum_mm": {"type": "number", "exclusiveMinimum": 0, "maximum": 100000},
                 "semantic": {"type": "boolean"},
                 "x": number, "y": number,
@@ -235,7 +241,9 @@ def dfm(doc, args, refs):
         return reject("DFM ID already exists. Read dfm_list first")
     header = f"[DFM:{issue}:{severity}] "
     if metric:
-        header += f"{metric['rule']} {metric['actual_mm']:.10g} < {metric['minimum_mm']:.10g} mm | "
+        import dfm_scan
+        keys=[dfm_scan.key(r.DisplayName) for r in refs]
+        header=dfm_scan.text(issue,severity,metric,keys,"")
     if len(header + text) > 240:
         return reject("Please shorten the DFM note to 240 characters including its prefix")
     result = pmi(doc, {**args, "action": "note", "text": header + text})
@@ -256,6 +264,9 @@ def pmi(doc, args):
     if action == "sketch":
         return sketch(part, args)
     sets = part.AnnotationSets
+    if action in ("dfm_scan","dfm_recheck"):
+        import dfm_scan
+        return dfm_scan.execute(doc,args)
     if action == "dfm_list":
         rows = list(issue_rows(sets))
         start = args.get("offset", 0)

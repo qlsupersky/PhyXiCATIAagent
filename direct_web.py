@@ -156,12 +156,12 @@ class DirectWeb:
             self.connected = True
             return self.state(True)
 
-    def observe(self, capture=False):
+    def observe(self, capture=False, auto_dfm=False):
         """Use the same Code Mode session as chat and serialize against submissions."""
         with self.guard:
             self._free()
             conn = self.runtime.connector
-            snapshot = self.runtime.wait(conn.live())
+            snapshot = self.runtime.wait(conn.live(auto_dfm=auto_dfm) if auto_dfm else conn.live())
             if capture and snapshot["document_id"]:
                 image = self.runtime.wait(conn.capture(snapshot["document_id"]))
                 snapshot["jpeg"] = base64.b64encode(image).decode("ascii")
@@ -179,14 +179,14 @@ class DirectWeb:
     def drafting(self, body):
         with self.guard:
             self._free()
-            options = {k: body[k] for k in ("view_name", "plane", "pdf", "thickness_mm", "dfm_index", "dimensions") if k in body}
+            options = {k: body[k] for k in ("view_name", "plane", "pdf", "thickness_mm", "dfm_index", "dimensions", "view_names") if k in body}
             return self.runtime.wait(self.runtime.connector.drafting(body["document_id"], body["action"], **options))
 
     def pmi(self, body):
         with self.guard:
             self._free()
             options = {key: body[key] for key in ("token", "text", "x", "y", "kind", "labels", "semantic",
-                       "plane", "shapes", "offset", "limit", "tolerance", "issue_id", "severity", "rule", "minimum_mm") if key in body}
+                       "plane", "shapes", "offset", "limit", "tolerance", "issue_id", "severity", "rule", "minimum_mm", "rules", "max_notes", "write") if key in body}
             return self.runtime.wait(self.runtime.connector.pmi(body["document_id"], body["action"], **options))
 
     def review(self, body):

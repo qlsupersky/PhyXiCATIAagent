@@ -25,6 +25,9 @@ function choose() {
 }
 function setBusy(value) {
   busy = value;
+  for(const id of ['observe','capture','open-pmi','open-draw','draft-inspect','draft-analyze','draft-reconstruct','draft-project','draft-flat','draft-ortho','draft-profile','draft-rebuild']){
+    $(id).disabled=value||requestBusy;
+  }
   for(const id of ['send','new','connect','sessions','models','agents','variants','attach','file','clear','refresh','prompt'])$(id).disabled = value || requestBusy;
 }
 function render(state) {
@@ -136,7 +139,13 @@ async function observeModel(capture = false) {
     const image = $('model-image');
     image.hidden = true;
     try {
-      const state = await api('observe', {capture});
+      const watched=$('auto-dfm').dataset.doc;
+      const state = await api('observe', {capture,auto_dfm:$('auto-dfm').checked && watched===modelPath ? watched : ''});
+      if(state.dfm){
+        const d=state.dfm, s=d.statuses;
+        $('auto-result').textContent='DFM · 通过 '+(s.pass||0)+' · 未通过 '+(s.fail||0)+' · 待核对 '+(s.unresolved||0)+
+          (d.cached?' · 模型未变化':' · 更新 '+d.updated+' 条，修改后请保存');
+      }
       bindModel(state);
       if (!state.document_id) {
         panel.textContent = 'CATIA 中没有打开的文档';
@@ -147,7 +156,7 @@ async function observeModel(capture = false) {
       panel.replaceChildren(element('strong', doc.name), element('div', '快照 ' + state.revision));
       if (doc.type === 'CATPart') {
         panel.append(element('div', features.length + ' 个特征 · ' + (doc.parameters_count ?? '—') + ' 个参数'));
-        if (state.inertia.volume_mm3 != null) {
+        if (state.inertia?.volume_mm3 != null) {
           panel.append(element('div', '体积 ' + state.inertia.volume_mm3 + ' mm³'));
         }
         if (features.length) panel.append(element('div', features.slice(0, 20).join(' · ')));
@@ -178,6 +187,10 @@ function bindModel(state) {
   const next=state.document?.type==='CATPart' ? state.document_id : null;
   $('native-review').hidden=!next;
   if(next===modelPath)return;
+  $('auto-dfm').checked=false;
+  $('auto-dfm').disabled=!next;
+  $('auto-dfm').dataset.doc='';
+  $('auto-result').textContent='';
   modelPath=next;
   $('face-controls').hidden=true;
   $('faces').replaceChildren();
@@ -280,7 +293,19 @@ async function watch(signal){
     await new Promise(resolve=>setTimeout(resolve,3000));
   }
 }
+$('auto-dfm').disabled=true;
+$('auto-dfm').onchange=()=>{
+  $('auto-dfm').dataset.doc=$('auto-dfm').checked?modelPath:'';
+  if($('auto-dfm').checked){
+    $('watch-model').checked=true;
+    $('watch-model').onchange();
+  }else $('auto-result').textContent='';
+};
 $('watch-model').onchange=()=>{
+  if(!$('watch-model').checked){
+    $('auto-dfm').checked=false;
+    $('auto-result').textContent='';
+  }
   watchController?.abort();
   $('watch-status').textContent='';
   if($('watch-model').checked){
@@ -306,6 +331,7 @@ function bindDrawing(state) {
   if(draftingPath!==path){
     $('draft-depth').value='';
     $('draft-view').value='Profile';
+    $('draft-views').value='XY,XZ,YZ';
   }
   draftingPath=path && /\.(CATPart|CATDrawing)$/i.test(path) ? path : null;
   $('draft-source').textContent=draftingPath || '请读取已保存的 CATPart 或 CATDrawing';
@@ -316,11 +342,19 @@ function draft(actionName){
   if(busy||requestBusy||!draftingPath)return;
   const args={document_id:draftingPath,action:actionName};
   const result=$('draft-result');
-  if(['project','flatten'].includes(actionName)){
+  if(['project','flatten','ortho'].includes(actionName)){
     args.plane=$('draft-plane').value.toLowerCase();
     args.pdf=$('draft-pdf').checked;
     args.dfm_index=$('draft-dfm').checked;
-    if(actionName==='flatten')args.dimensions=$('draft-dims').checked;
+    args.dimensions=$('draft-dims').checked;
+    if(actionName==='ortho')delete args.plane;
+  }
+  if(['analyze','reconstruct'].includes(actionName)){
+    const names=$('draft-views').value.split(/[,，]/).map(v=>v.trim());
+    if(names.length!==3||!names.every(Boolean)||new Set(names).size!==3){
+      result.textContent='请输入三个不同的视图名';return;
+    }
+    args.view_names=names;
   }
   if(['profile','rebuild'].includes(actionName)){
     args.view_name=$('draft-view').value.trim();
@@ -336,16 +370,20 @@ function draft(actionName){
       const r=await api('drafting',args);
       if(actionName==='inspect'){
         result.textContent=r.sheet+' · '+r.views.map(v=>v.name+'（'+(v.linked?'关联':'独立')+'，'+v.dimensions+' 个尺寸）').join(' / ');
+      }else if(actionName==='analyze'){
+        const types={step:'阶梯孔段',through:'通孔',blind:'盲孔',boss:'凸台',ring:'轮缘'};
+        result.textContent='基板 '+r.base_mm+' mm · '+r.hole_count+' 个孔位 · '+(r.window_count?r.window_count+' 个窗口 · ':'')+'预计体积 '+r.expected_mm3.toFixed(3)+' mm³';
+        for(const f of r.features)result.append(element('div',types[f.kind]+' ('+f.center.join(', ')+') Ø'+2*f.radius+' · Z '+f.start+' 到 '+f.end));
       }else if(actionName==='profile'){
         result.textContent='外轮廓 '+r.outer.length+' 段 · '+r.holes.length+' 个圆孔 · 净面积 '+r.area_mm2.toFixed(3)+' mm²';
       }else{
-        result.textContent='已保存 '+r.document_id+(r.pdf?' 及 '+r.pdf:'')+
+        result.textContent=(r.limitation?'仅外形尺寸，未验证逆向建模（'+r.limitation+'）。':'')+(r.measurements?.length?'已排布 '+r.measurements.length+' 个尺寸。':'')+'已保存 '+r.document_id+(r.pdf?' 及 '+(r.pdfs||[r.pdf]).join('、'):'')+
           (r.volume_mm3!=null?' · 体积 '+r.volume_mm3.toFixed(3)+' mm³':'')+'。请重新读取模型。';
         bindModel({});
       }
     }catch(e){result.textContent=e.message+'。请检查当前文档和输出文件，未自动重发。';}
   });
 }
-for(const [id,op] of Object.entries({project:'project',flat:'flatten',inspect:'inspect',profile:'profile',rebuild:'rebuild'})){
+for(const [id,op] of Object.entries({ortho:'ortho',analyze:'analyze',reconstruct:'reconstruct',project:'project',flat:'flatten',inspect:'inspect',profile:'profile',rebuild:'rebuild'})){
   $('draft-'+id).onclick=()=>draft(op);
 }

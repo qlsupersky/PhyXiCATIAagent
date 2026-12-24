@@ -90,7 +90,7 @@ def create_server(backend, port=0, token=None):
                 route = urlparse(self.path).path
                 if route == '/api/connect': result = backend.connect()
                 elif route == '/api/observe' and getattr(backend, 'mode', None) == 'direct':
-                    result = backend.observe(body.get('capture') is True)
+                    result = backend.observe(body.get('capture') is True, **({'auto_dfm':body['auto_dfm']} if body.get('auto_dfm') else {}))
                 elif route == '/api/review' and getattr(backend, 'mode', None) == 'direct':
                     result = backend.review(body)
                 elif route == '/api/drafting' and getattr(backend, 'mode', None) == 'direct':

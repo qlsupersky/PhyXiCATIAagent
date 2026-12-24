@@ -37,18 +37,25 @@
     <div class="small">CATIA 前台短按 Alt + Q，用方向键选择，Enter 确认。也可按住 Alt + Q 或 Alt + 中键，滑向目标后松开。Esc 取消。</div>
     <div class="control-row"><button id="observe">读取模型</button><button id="capture">查看截图</button></div>
     <label><input type="checkbox" id="watch-model"> 跟随模型变化 · 每 30 秒复核</label>
+    <label><input type="checkbox" id="auto-dfm"> 跟随当前零件复检并更新 DFM 批注</label>
+    <div id="auto-result" class="small" role="status"></div>
     <details id="draft-panel">
       <summary>工程图与二维回建</summary>
       <div class="small" id="draft-source">请先点击“读取模型”</div>
       <div id="draft-part" hidden>
         <label>正视投影平面<select id="draft-plane"><option>XY</option><option>YZ</option><option>ZX</option></select></label>
         <label><input type="checkbox" id="draft-pdf" checked> 同时导出 PDF</label>
-        <label><input type="checkbox" id="draft-dims"> 独立轮廓添加参考尺寸（最多 8 个）</label>
+        <label><input type="checkbox" id="draft-dims"> 自动排布尺寸链、孔径和深度</label>
         <label><input type="checkbox" id="draft-dfm"> 附上当前 DFM 编号快照</label>
+        <button id="draft-ortho" class="primary">生成逆向三视图（含隐藏线）</button>
+        <p class="small">逆向图按 XY、XZ、YZ 正投影，带尺寸时附轴向特征表。支持轴向孔系、台阶和带直线窗口的轮毂。复杂曲面仅标注 STEP 实体外形尺寸。</p>
         <div class="control-row"><button id="draft-project" class="primary">三视图与轴测图</button><button id="draft-flat">生成独立二维轮廓</button></div>
       </div>
       <div id="draft-sheet" hidden>
         <button id="draft-inspect">列出当前图纸视图</button>
+        <label>三视图名称（XY、XZ、YZ 顺序）<input id="draft-views" value="XY,XZ,YZ"></label>
+        <div class="control-row"><button id="draft-analyze">解析三视图</button><button id="draft-reconstruct" class="primary">多视图回建</button></div>
+        <p class="small">需独立视图、统一原点、隐藏线齐全、底面 Z=0。回建前核对孔深和方向。</p>
         <label>独立视图名<input id="draft-view" value="Profile"></label>
         <button id="draft-profile">检查二维轮廓</button>
         <p class="small">按单一闭合外轮廓沿 +Z 拉伸。所有内部完整圆按贯穿孔处理，无法区分盲孔或台阶。</p>
@@ -119,6 +126,19 @@ SUCCEEDED 表示步骤正常返回；
         <p>本地批注随选择集保存。三维批注直接写入零件，整张草图等不支持的对象请用本地批注。</p>
       </div>
       <div id="pmi-dfm" hidden>
+        <details id="scan-panel">
+          <summary>全件扫描与批注复检</summary>
+          <p>按需填写下限（mm）。扫描所有实体的面及相关圆边。零距离接触对不计入间距告警，面间距不等于最小壁厚。</p>
+          <div class="scan-grid">
+            <label>圆柱直径<input type="number" id="scan-diameter" min="0" step="any"></label>
+            <label>圆边及圆柱半径<input type="number" id="scan-radius" min="0" step="any"></label>
+            <label>面间距<input type="number" id="scan-gap" min="0" step="any"></label>
+          </div>
+          <div class="control-row"><button id="scan-only">扫描全件</button><button id="scan-write">扫描并批注</button><button id="scan-recheck">复检并更新</button></div>
+          <p>每次最多写入 12 条新批注，使用下方等级和建议。复检更新已有规则记录，需手动保存零件。</p>
+          <div id="scan-output" role="status"></div>
+          <div id="scan-rows"></div>
+        </details>
         <label>问题编号<input id="dfm-id" maxlength="28" placeholder="例如 DRILL-01"></label>
         <label>等级<select id="dfm-level"><option value="warning">警告</option><option value="error">严重</option><option value="info">提示</option></select></label>
         <label>检查规则<select id="dfm-rule"><option value="">手动工艺意见</option><option value="diameter">最小直径</option><option value="radius">最小半径</option><option value="gap">两对象最小距离</option></select></label>
